@@ -16,6 +16,11 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import java.io.File
+import java.time.Instant
+import java.util.concurrent.Executors
+import java.util.UUID
+
 
 class ProtectionService : Service(), SensorEventListener {
 
@@ -27,6 +32,8 @@ class ProtectionService : Service(), SensorEventListener {
     private var heartbeatCount = 0
     private var motionSamples = 0L
     private var running = false
+    private val sessionId = UUID.randomUUID().toString()
+    private val logWriter = Executors.newSingleThreadExecutor()
 
     private val heartbeat = object : Runnable {
         override fun run() {
@@ -42,6 +49,7 @@ class ProtectionService : Service(), SensorEventListener {
                         "Motion samples: $motionSamples"
             )
 
+            saveHeartbeat(uptime)
             handler.postDelayed(this, 60_000L)
         }
     }
@@ -94,6 +102,39 @@ class ProtectionService : Service(), SensorEventListener {
         return START_NOT_STICKY
     }
 
+
+
+    private fun saveHeartbeat(uptime: Long) {
+
+        val timestamp = Instant.now().toString()
+        val count = heartbeatCount
+        val samples = motionSamples
+
+        logWriter.execute {
+            try {
+                val file = File(
+                    noBackupFilesDir,
+                    "heartbeat-$sessionId.csv"
+                )
+
+                if (!file.exists()) {
+                    file.writeText(
+                        "timestamp,heartbeat,uptime_seconds,motion_samples\n"
+                    )
+                }
+
+                file.appendText(
+                    "$timestamp,$count,$uptime,$samples\n"
+                )
+
+                Log.d("SOSwitch", "Heartbeat saved to CSV")
+
+            } catch (e: Exception) {
+                Log.e("SOSwitch", "Failed to save heartbeat", e)
+            }
+        }
+    }
+
     private fun createNotificationChannel() {
         val channel = NotificationChannel(
             "soswitch_monitoring",
@@ -140,6 +181,7 @@ class ProtectionService : Service(), SensorEventListener {
 
     override fun onDestroy() {
         handler.removeCallbacks(heartbeat)
+        logWriter.shutdown()
         sensorManager.unregisterListener(this)
 
         running = false
