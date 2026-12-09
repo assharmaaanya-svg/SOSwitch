@@ -32,9 +32,21 @@ class ProtectionService : Service(), SensorEventListener {
     private var heartbeatCount = 0
     private var motionSamples = 0L
     private var running = false
+    private var accelerometerRegistered = false
+    private var previousSampleCount = 0L
+    private var previousSampleTime = 0L
+    private var sampleRateHz: Double? = null
     private val sessionId = UUID.randomUUID().toString()
     private val logWriter = Executors.newSingleThreadExecutor()
 
+    private val liveUpdate = object : Runnable {
+        override fun run() {
+            if (running) {
+                publishMonitoringState()
+                handler.postDelayed(this, 1000L)
+            }
+        }
+    }
     private val heartbeat = object : Runnable {
         override fun run() {
             heartbeatCount++
@@ -88,6 +100,9 @@ class ProtectionService : Service(), SensorEventListener {
                         accelerometer,
                         SensorManager.SENSOR_DELAY_GAME
                     )
+            accelerometerRegistered = registered
+            previousSampleTime = SystemClock.elapsedRealtime()
+            previousSampleCount = motionSamples
 
             Log.d(
                 "SOSwitch",
@@ -95,6 +110,7 @@ class ProtectionService : Service(), SensorEventListener {
             )
 
             handler.post(heartbeat)
+            handler.post(liveUpdate)
 
             Log.d("SOSwitch", "Foreground service started")
         }
@@ -102,6 +118,42 @@ class ProtectionService : Service(), SensorEventListener {
         return START_NOT_STICKY
     }
 
+
+
+
+    private fun publishMonitoringState() {
+
+        val now = SystemClock.elapsedRealtime()
+
+        val elapsedSeconds =
+            (now - previousSampleTime) / 1000.0
+
+        if (running && elapsedSeconds >= 1.0) {
+            sampleRateHz =
+                (motionSamples - previousSampleCount) / elapsedSeconds
+
+            previousSampleCount = motionSamples
+            previousSampleTime = now
+        }
+
+        val uptime = if (running) {
+            (now - startTime) / 1000
+        } else {
+            0L
+        }
+
+        MonitoringState.update(
+            MonitoringSnapshot(
+                running = running,
+                accelerometerRegistered =
+                    running && accelerometerRegistered,
+                uptimeSeconds = uptime,
+                heartbeatCount = heartbeatCount,
+                motionSamples = motionSamples,
+                sampleRateHz = if (running) sampleRateHz else null
+            )
+        )
+    }
 
 
     private fun saveHeartbeat(uptime: Long) {
@@ -181,10 +233,12 @@ class ProtectionService : Service(), SensorEventListener {
 
     override fun onDestroy() {
         handler.removeCallbacks(heartbeat)
+        handler.removeCallbacks(liveUpdate)
         logWriter.shutdown()
         sensorManager.unregisterListener(this)
 
         running = false
+        publishMonitoringState()
 
         stopForeground(STOP_FOREGROUND_REMOVE)
 

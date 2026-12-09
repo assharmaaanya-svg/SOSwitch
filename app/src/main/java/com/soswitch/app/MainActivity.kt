@@ -1,6 +1,7 @@
 
 package com.soswitch.app
 
+import androidx.compose.runtime.collectAsState
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -17,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.soswitch.app.ui.theme.SOSwitchTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 
 class MainActivity : ComponentActivity() {
 
@@ -104,6 +106,7 @@ fun ProtectionScreen(
     onStart: () -> Unit,
     onStop: () -> Unit
 ) {
+    val snapshot = MonitoringState.snapshot.collectAsState().value
     Surface(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -123,13 +126,70 @@ fun ProtectionScreen(
 
             Spacer(modifier = Modifier.height(32.dp))
 
-            Button(onClick = onStart) {
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Developer diagnostics",
+                    style = MaterialTheme.typography.titleLarge
+                )
+
+                Text(
+                    if (snapshot.running)
+                        "Service: Running"
+                    else
+                        "Service: Stopped"
+                )
+
+                Text(
+                    if (snapshot.accelerometerRegistered)
+                        "Accelerometer: Registered"
+                    else
+                        "Accelerometer: Not registered"
+                )
+
+                Text("Uptime: ${snapshot.uptimeSeconds} seconds")
+
+                Text("Heartbeats: ${snapshot.heartbeatCount}")
+
+                Text("Motion samples: ${snapshot.motionSamples}")
+
+                val rate = snapshot.sampleRateHz?.let {
+                    String.format(java.util.Locale.US, "%.2f Hz", it)
+                } ?: "Not available"
+
+                Text("Sample rate: $rate")
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+
+
+            Button(
+                onClick = onStart,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+            ) {
                 Text("Start Test Service")
             }
 
-            OutlinedButton(onClick = onStop) {
+            Spacer(modifier = Modifier.height(16.dp))
+
+
+            OutlinedButton(
+                onClick = onStop,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+            ) {
                 Text("Stop Test Service")
             }
+
 
             Spacer(modifier = Modifier.height(24.dp))
 
