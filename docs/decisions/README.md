@@ -25,3 +25,4 @@ Records here are numbered from 0001 and are additional to those.
 | [0008](0008-m5-is-an-override-not-fusion-evidence.md) | M5 is an independent check-in override, not fusion evidence; `EvidenceGroup.ROUTINE` to be removed | Accepted; removal sequenced with v2 |
 | [0009](0009-characterisation-test-lifecycle.md) | Characterisation tests are replaced by regression tests, never left failing | Accepted |
 | [0010](0010-m5-v2-review-decisions.md) | M5 v2 direction approved for shadow mode; automatic arming is not; four mathematical corrections | Accepted |
+| [0011](0011-device-session-findings.md) | Device session: system kills the foreground service at 5.1 min; schema v4; stale-arm hardening | Recorded; arming decision pending |

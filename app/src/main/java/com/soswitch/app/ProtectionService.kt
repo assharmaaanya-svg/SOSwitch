@@ -80,7 +80,7 @@ class ProtectionService : Service(), SensorEventListener {
 
     private var appVersion: String? = null
     private var bootId: Long? = null
-    private var requestedDelayUs: Int? = null
+    private var requestedDelayMode: Int? = null
     private var lockAcquiredAtMs: Long? = null
     private var lockReleasedAtMs: Long? = null
 
@@ -204,7 +204,8 @@ class ProtectionService : Service(), SensorEventListener {
             val accelerometer =
                 sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
 
-            requestedDelayUs = SensorManager.SENSOR_DELAY_GAME
+            // The MODE constant, not a duration. HeartbeatSchema maps it to microseconds.
+            requestedDelayMode = SensorManager.SENSOR_DELAY_GAME
 
             val registered = accelerometer != null &&
                     sensorManager.registerListener(
@@ -385,7 +386,7 @@ class ProtectionService : Service(), SensorEventListener {
             powerSave = powerSave,
             deviceIdle = deviceIdle,
             ignoringBatteryOptimisations = ignoringOptimisations,
-            requestedDelayUs = requestedDelayUs,
+            requestedDelayMode = requestedDelayMode,
             motionSamples = samples,
             sensorEvents = sensorEvents,
             intervals = stats,

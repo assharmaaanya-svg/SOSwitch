@@ -79,7 +79,8 @@ Logger schema generations. **Generation 3 added 12 December 2026**; earlier file
 ```text
 gen 1 (exp 001-003, 4 cols): timestamp,heartbeat,uptime_seconds,motion_samples
 gen 2 (exp 004-006, 7 cols): + elapsed_ms,awake_ms,sleep_ms
-gen 3 (self-declaring, 34 cols, FIRST column is schema_version):
+gen 3 (self-declaring, 34 cols, FIRST column is schema_version) -- SUPERSEDED, see below
+gen 4 (self-declaring, 35 cols, FIRST column is schema_version):
   schema_version,session_id,session_label,app_version,boot_id,
   wall_timestamp,heartbeat,uptime_seconds,
   elapsed_ms,awake_ms,sleep_ms,
@@ -87,11 +88,25 @@ gen 3 (self-declaring, 34 cols, FIRST column is schema_version):
   lock_requested,lock_held,lock_acquired_at_ms,lock_released_at_ms,
   screen_on,charging,battery_pct,power_save,device_idle,
   ignoring_battery_optimisations,
-  requested_delay_us,motion_samples,sensor_events,sensor_gap_count,
+  requested_delay_mode,requested_delay_us,
+  motion_samples,sensor_events,sensor_gap_count,
   sensor_dt_min_ns,sensor_dt_median_ns,sensor_dt_p95_ns,sensor_dt_max_ns,
   sensor_dt_truncated,sensor_out_of_order
 plus transitions-<uuid>.csv recording screen/power/saver/Doze changes AS THEY HAPPEN
 ```
+
+**Why gen 4 exists, after gen 3 lasted one session.** Gen 3's first row on the real
+device exposed a defect in gen 3 itself: `requested_delay_us` held
+`SensorManager.SENSOR_DELAY_GAME`, whose value is the **mode constant 1**, not a
+duration. A column named `_us` holding an enum ordinal misleads anyone who trusts the
+name. Gen 4 splits it: **`requested_delay_mode`** holds the constant and
+**`requested_delay_us`** the documented period for that mode (GAME = 20000 us). The
+version was bumped rather than a v3 column's meaning quietly changed, because a schema
+version has to mean a fixed thing. Only one throwaway diagnostic file was ever written
+as v3, no experiment, and `tools/analyse_heartbeats.py` knows the quirk. Nothing in the
+analyser computes from either column: **the requested rate is a hint, never the achieved
+one** -- 006 delivered ~90 Hz against a 50 Hz request -- so the achieved intervals are
+the `sensor_dt_*` columns.
 
 **Three distinctions gen 3 keeps and gen 2 could not.** `lock_requested` (the independent variable) is not `lock_held` (what the framework reports back). `lock_held` is not proof Android honoured the lock continuously, so the **dual clock remains the primary outcome**. And **an unavailable measurement is an EMPTY FIELD, never 0 or false** -- `device_idle` empty means "not reported", which differs from "not idle"; a reader treating empty as zero converts "we do not know" into "the answer is no". Analyse with `python3 -I tools/analyse_heartbeats.py <dir> --planned-minutes N`, which reads all three generations and warns on screen-on, on-power, unheld-but-requested locks, unmeasured states, truncated interval buffers, out-of-order timestamps, reboots and premature termination. Preserve backwards readability. Wall timestamp is for records; monotonic time for durations. Never infer uninterrupted sensing from the count or foreground notification alone. Avoid changing monitoring instrumentation until the pending controlled experiment is recovered, or document exactly which code/config produced each result.
 

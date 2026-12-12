@@ -29,6 +29,16 @@ and the original seven never move:
       distribution sensor_dt_min/median/p95/max_ns, plus truncation and out-of-order
       counts). A companion transitions-<uuid>.csv records power-state changes as they
       happen rather than only at 60-second snapshots.
+  generation 4, self-declaring : from 12 December 2026, splits the sensor rate request.
+
+VERSION 3 HAS ONE DEFECT, and a v3 file must be read with it in mind. Its
+`requested_delay_us` column does NOT hold microseconds: it holds
+SensorManager.SENSOR_DELAY_GAME, whose value is the MODE CONSTANT 1. Version 4 splits
+the two, `requested_delay_mode` for the constant and `requested_delay_us` for the
+documented period of that mode (GAME = 20000 us). Only one throwaway diagnostic file
+was ever written as v3. Nothing here computes from either column -- the requested rate
+is a hint, never the achieved one, and the achieved intervals are the sensor_dt_*
+columns -- so the defect changes no figure this script reports.
 
 Generation 3 exists because Experiment 006 was inconclusive: it recorded zero deep
 sleep but nothing about whether the wake lock was held or the screen was on, so the

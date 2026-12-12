@@ -147,6 +147,30 @@ class HeartbeatSchemaTest {
     // ---- header and row must agree ---------------------------------------------------
 
     @Test
+    fun aDelayModeConstantIsNotAMicrosecondPeriod() {
+        // The v3 defect, pinned so it cannot return: SENSOR_DELAY_GAME is the constant 1.
+        assertEquals(20_000, HeartbeatSchema.requestedDelayMicroseconds(1))
+        assertEquals(0, HeartbeatSchema.requestedDelayMicroseconds(0))
+        assertEquals(66_667, HeartbeatSchema.requestedDelayMicroseconds(2))
+        assertEquals(200_000, HeartbeatSchema.requestedDelayMicroseconds(3))
+    }
+
+    @Test
+    fun anUnrecognisedDelayModeHasNoInventedPeriod() {
+        assertNull(HeartbeatSchema.requestedDelayMicroseconds(99))
+        assertNull(HeartbeatSchema.requestedDelayMicroseconds(-1))
+    }
+
+    @Test
+    fun theRowCarriesBothTheModeAndItsPeriodSeparately() {
+        val fields = sampleRecord().toCsvRow().split(",")
+        fun at(name: String) = fields[HeartbeatSchema.HEARTBEAT_COLUMNS.indexOf(name)]
+        assertEquals("1", at("requested_delay_mode"))
+        assertEquals("20000", at("requested_delay_us"))
+        assertEquals("4", at("schema_version"))
+    }
+
+    @Test
     fun theHeaderNamesAreUnique() {
         val columns = HeartbeatSchema.HEARTBEAT_COLUMNS
         assertEquals(columns.size, columns.toSet().size)
@@ -172,7 +196,7 @@ class HeartbeatSchemaTest {
             lockRequested = null, lockHeld = null, lockAcquiredAtMs = null,
             lockReleasedAtMs = null, screenOn = null, charging = null, batteryPct = null,
             powerSave = null, deviceIdle = null, ignoringBatteryOptimisations = null,
-            requestedDelayUs = null, intervals = SampleIntervalStats.NOT_MEASURED
+            requestedDelayMode = null, intervals = SampleIntervalStats.NOT_MEASURED
         )
         val fields = sparse.toFields()
         assertEquals(HeartbeatSchema.HEARTBEAT_COLUMNS.size, fields.size)
@@ -193,7 +217,7 @@ class HeartbeatSchemaTest {
         val fields = sampleRecord().toCsvRow().split(",")
         fun at(name: String) = fields[HeartbeatSchema.HEARTBEAT_COLUMNS.indexOf(name)]
 
-        assertEquals("3", at("schema_version"))
+        assertEquals("4", at("schema_version"))
         assertEquals("exp008-lock_on", at("session_label"))
         assertEquals("1", at("lock_requested"))
         assertEquals("1", at("lock_held"))
@@ -238,7 +262,7 @@ class HeartbeatSchemaTest {
         powerSave = false,
         deviceIdle = null,
         ignoringBatteryOptimisations = false,
-        requestedDelayUs = 20_000,
+        requestedDelayMode = 1,
         motionSamples = 3_050L,
         sensorEvents = 3_050,
         intervals = SampleIntervalStats(

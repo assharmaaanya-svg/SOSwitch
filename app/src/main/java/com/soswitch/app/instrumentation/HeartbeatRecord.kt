@@ -39,7 +39,7 @@ data class HeartbeatRecord(
     val deviceIdle: Boolean?,
     val ignoringBatteryOptimisations: Boolean?,
     // sensor delivery
-    val requestedDelayUs: Int?,
+    val requestedDelayMode: Int?,
     val motionSamples: Long,
     val sensorEvents: Int,
     val intervals: SampleIntervalStats,
@@ -77,7 +77,10 @@ data class HeartbeatRecord(
         HeartbeatSchema.flag(deviceIdle),
         HeartbeatSchema.flag(ignoringBatteryOptimisations),
 
-        HeartbeatSchema.number(requestedDelayUs),
+        HeartbeatSchema.number(requestedDelayMode),
+        HeartbeatSchema.number(
+            requestedDelayMode?.let { HeartbeatSchema.requestedDelayMicroseconds(it) }
+        ),
         motionSamples.toString(),
         sensorEvents.toString(),
         HeartbeatSchema.number(intervals.count),

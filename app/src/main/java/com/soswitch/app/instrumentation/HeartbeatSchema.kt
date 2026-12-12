@@ -25,7 +25,21 @@ package com.soswitch.app.instrumentation
  */
 object HeartbeatSchema {
 
-    const val SCHEMA_VERSION = 3
+    /**
+     * Version 4, 12 December 2026. Version 3 had one defect, found on the device within
+     * minutes of first use: its `requested_delay_us` column stored
+     * `SensorManager.SENSOR_DELAY_GAME`, whose value is the MODE CONSTANT 1, not a
+     * duration in microseconds. A column named `_us` holding an enum ordinal would
+     * mislead any analysis that took the name at face value.
+     *
+     * Version 4 splits them: `requested_delay_mode` holds the constant, and
+     * `requested_delay_us` holds the documented microsecond period for that mode. The
+     * version is bumped rather than the meaning of a v3 column being quietly changed,
+     * because a schema version has to mean a fixed thing. Only one throwaway diagnostic
+     * file was ever written as v3; it remains correctly interpretable, and
+     * tools/analyse_heartbeats.py knows about the quirk.
+     */
+    const val SCHEMA_VERSION = 4
 
     /**
      * `schema_version` is deliberately FIRST so a reader can branch before parsing
@@ -48,7 +62,8 @@ object HeartbeatSchema {
         "screen_on", "charging", "battery_pct", "power_save", "device_idle",
         "ignoring_battery_optimisations",
         // sensor delivery
-        "requested_delay_us", "motion_samples", "sensor_events", "sensor_gap_count",
+        "requested_delay_mode", "requested_delay_us",
+        "motion_samples", "sensor_events", "sensor_gap_count",
         "sensor_dt_min_ns", "sensor_dt_median_ns", "sensor_dt_p95_ns", "sensor_dt_max_ns",
         "sensor_dt_truncated", "sensor_out_of_order"
     )
@@ -123,6 +138,28 @@ object HeartbeatSchema {
     ): Long {
         require(quantumMillis > 0) { "quantumMillis must be positive" }
         return Math.floorDiv(currentTimeMillis - elapsedRealtimeMillis, quantumMillis)
+    }
+
+    /**
+     * The nominal sampling period, in microseconds, for one of SensorManager's four
+     * delay MODE constants.
+     *
+     * These are the periods the platform documents for each mode. They are what was
+     * REQUESTED, not what was delivered: the rate is a hint, the accelerometer is shared
+     * between clients, and the hardware delivers at the fastest rate any client asked
+     * for. Experiment 006 showed delivery at roughly 90 Hz against a 50 Hz request, so
+     * the requested period must never be read as the achieved one. The achieved intervals
+     * are the `sensor_dt_*` columns.
+     *
+     * Returns null for an unrecognised constant, since an unknown mode has no documented
+     * period and inventing one would be worse than recording that it is unknown.
+     */
+    fun requestedDelayMicroseconds(modeConstant: Int): Int? = when (modeConstant) {
+        0 -> 0          // SENSOR_DELAY_FASTEST: as fast as the sensor supplies
+        1 -> 20_000     // SENSOR_DELAY_GAME
+        2 -> 66_667     // SENSOR_DELAY_UI
+        3 -> 200_000    // SENSOR_DELAY_NORMAL
+        else -> null
     }
 
     /**
