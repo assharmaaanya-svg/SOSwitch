@@ -180,7 +180,7 @@ M5 routine: `h=(day-1)*24+hour` with Monday=1, Sunday=7; index 0..167. For histo
 
 ## 6. Verified software evidence and test baseline
 
-**MEASURED 12 December 2026 after the instrumentation milestone: 185 tests, 0 failures, 0 errors, 0 skipped**, per-class times summing to 0.542 s, `:app:assembleDebug` succeeding (app-debug.apk 11,774,136 bytes). Source `@Test` count 185 matches the XML. The **143-test baseline is preserved intact** -- every earlier class retains its count, and the 42 added are `HeartbeatSchemaTest` (23, including `ExperimentConfigTest`) and `SampleIntervalTest` (19). The detection engine, M5, fusion parameters and verification gate were NOT touched in this milestone.
+**MEASURED 12 December 2026 after the instrumentation milestone: 189 tests, 0 failures, 0 errors, 0 skipped**, `:app:assembleDebug` succeeding (app-debug.apk 11,774,136 bytes). Source `@Test` count 189 matches the XML. The **143-test baseline is preserved intact** -- every earlier class retains its exact count, verified class by class -- and the 46 added are `HeartbeatSchemaTest` (23), `SampleIntervalTest` (19) and `ExperimentConfigTest` (4). The detection engine, M5, fusion parameters and verification gate were NOT touched in this milestone.
 
 The latest actual Gradle screenshot (10 Dec, 11:35 GST) establishes **89 passed, 0 failures, 0 skipped, 1.208 s reported duration**, 88 custom tests and one default example test. Earlier screenshot (11:12 GST) establishes 75 passed (74 custom), zero failed/skipped, 0.623 s. The newer screenshot includes timeout correction and optimisation. Raw stdout for the equivalence suite was supplied by Aanya.
 
