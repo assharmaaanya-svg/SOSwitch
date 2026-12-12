@@ -1,13 +1,29 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
-   See https://developer.android.com/guide/topics/data/autobackup
-   for details.
-   Note: This file is ignored for devices older than API 31
-   See https://developer.android.com/about/versions/12/backup-restore
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Auto Backup rules for Android 11 and below (API 30-).
+    Devices on API 31+ use data_extraction_rules.xml instead.
+
+    Decision 0005: personal routine history, and every personal statistical
+    distribution derived from it, stays on the device. An hour-of-week inactivity
+    histogram describes when one identifiable older person is reliably asleep, out or
+    alone, so it must never reach Google Drive.
+
+    These exclusions are deliberately in place BEFORE any routine storage exists, so
+    the default cannot leak it later. Do not relax them without a new decision record.
+
+    The heartbeat diagnostic CSVs are already safe: ProtectionService writes them to
+    noBackupFilesDir, which Auto Backup never includes.
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+
+    <!-- Room databases: routine observations, evidence log, state snapshots. -->
+    <exclude domain="database" path="." />
+
+    <!-- Internal files, including any exported diagnostics. -->
+    <exclude domain="file" path="." />
+
+    <!-- Caches and external app storage. -->
+    <exclude domain="sharedpref" path="routine.xml" />
+    <exclude domain="external" path="." />
+
 </full-backup-content>

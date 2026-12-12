@@ -1,19 +1,34 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample data extraction rules file; uncomment and customize as necessary.
-   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
-   for details.
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Backup and device-transfer rules for Android 12+ (API 31+).
+
+    Decision 0005: personal routine history, and every personal statistical
+    distribution derived from it, stays on the device. It is excluded from BOTH
+    cloud backup and direct device-to-device transfer.
+
+    Device transfer is excluded as well as cloud backup, deliberately. Decision 0007
+    already accepts that a replaced phone starts without history and reports the
+    routine pathway honestly unarmed until it has some. Carrying the histogram to a new
+    device would reintroduce exactly the data movement 0005 rules out, for a
+    convenience the design does not need.
+
+    In place BEFORE any routine storage exists, so the default cannot leak it later.
+    Do not relax without a new decision record.
 -->
 <data-extraction-rules>
+
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <exclude domain="database" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="sharedpref" path="routine.xml" />
+        <exclude domain="external" path="." />
     </cloud-backup>
-    <!--
+
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <exclude domain="database" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="sharedpref" path="routine.xml" />
+        <exclude domain="external" path="." />
     </device-transfer>
-    -->
+
 </data-extraction-rules>

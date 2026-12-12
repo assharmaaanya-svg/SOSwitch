@@ -24,3 +24,4 @@ Records here are numbered from 0001 and are additional to those.
 | [0007](0007-m5-time-handling.md) | M5 indexes by a configured home time zone and measures durations monotonically | Accepted |
 | [0008](0008-m5-is-an-override-not-fusion-evidence.md) | M5 is an independent check-in override, not fusion evidence; `EvidenceGroup.ROUTINE` to be removed | Accepted; removal sequenced with v2 |
 | [0009](0009-characterisation-test-lifecycle.md) | Characterisation tests are replaced by regression tests, never left failing | Accepted |
+| [0010](0010-m5-v2-review-decisions.md) | M5 v2 direction approved for shadow mode; automatic arming is not; four mathematical corrections | Accepted |
