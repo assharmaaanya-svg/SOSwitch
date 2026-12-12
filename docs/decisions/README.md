@@ -21,3 +21,6 @@ Records here are numbered from 0001 and are additional to those.
 | [0004](0004-root-design-md-is-canonical.md) | The root `DESIGN.md` is the canonical design source | Accepted |
 | [0005](0005-routine-history-stays-on-device.md) | Personal routine history and histograms never leave the device | Accepted |
 | [0006](0006-alarm-pathway-needs-event-segmentation.md) | The alarm pathway needs beep-event segmentation, not frame counting | Accepted; design pending |
+| [0007](0007-m5-time-handling.md) | M5 indexes by a configured home time zone and measures durations monotonically | Accepted |
+| [0008](0008-m5-is-an-override-not-fusion-evidence.md) | M5 is an independent check-in override, not fusion evidence; `EvidenceGroup.ROUTINE` to be removed | Accepted; removal sequenced with v2 |
+| [0009](0009-characterisation-test-lifecycle.md) | Characterisation tests are replaced by regression tests, never left failing | Accepted |
