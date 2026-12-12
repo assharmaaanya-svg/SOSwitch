@@ -20,6 +20,7 @@ import java.io.File
 import java.time.Instant
 import java.util.concurrent.Executors
 import java.util.UUID
+import android.os.PowerManager
 
 
 class ProtectionService : Service(), SensorEventListener {
@@ -29,6 +30,8 @@ class ProtectionService : Service(), SensorEventListener {
     private lateinit var sensorManager: SensorManager
 
     private var startTime = 0L
+    private var startAwakeTime = 0L
+    private var wakeLock: PowerManager.WakeLock? = null
     private var heartbeatCount = 0
     private var motionSamples = 0L
     private var running = false
@@ -88,6 +91,20 @@ class ProtectionService : Service(), SensorEventListener {
         if (!running) {
             running = true
             startTime = SystemClock.elapsedRealtime()
+            startAwakeTime = SystemClock.uptimeMillis()
+
+            val powerManager =
+                getSystemService(POWER_SERVICE) as PowerManager
+
+            wakeLock = powerManager.newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK,
+                "SOSwitch:Monitoring"
+            ).apply {
+                setReferenceCounted(false)
+                acquire(40 * 60 * 1000L)
+            }
+
+            Log.d("SOSwitch", "Wake lock acquired: ${wakeLock?.isHeld}")
 
             val accelerometer =
                 sensorManager.getDefaultSensor(
@@ -161,6 +178,14 @@ class ProtectionService : Service(), SensorEventListener {
         val timestamp = Instant.now().toString()
         val count = heartbeatCount
         val samples = motionSamples
+        val elapsedMillis =
+            SystemClock.elapsedRealtime() - startTime
+
+        val awakeMillis =
+            SystemClock.uptimeMillis() - startAwakeTime
+
+        val sleepMillis =
+            (elapsedMillis - awakeMillis).coerceAtLeast(0L)
 
         logWriter.execute {
             try {
@@ -171,12 +196,12 @@ class ProtectionService : Service(), SensorEventListener {
 
                 if (!file.exists()) {
                     file.writeText(
-                        "timestamp,heartbeat,uptime_seconds,motion_samples\n"
+                        "timestamp,heartbeat,uptime_seconds,motion_samples,elapsed_ms,awake_ms,sleep_ms\n"
                     )
                 }
 
                 file.appendText(
-                    "$timestamp,$count,$uptime,$samples\n"
+                    "$timestamp,$count,$uptime,$samples,$elapsedMillis,$awakeMillis,$sleepMillis\n"
                 )
 
                 Log.d("SOSwitch", "Heartbeat saved to CSV")
@@ -232,6 +257,15 @@ class ProtectionService : Service(), SensorEventListener {
     }
 
     override fun onDestroy() {
+        wakeLock?.let {
+            if (it.isHeld) {
+                it.release()
+            }
+        }
+
+        wakeLock = null
+
+        Log.d("SOSwitch", "Wake lock released")
         handler.removeCallbacks(heartbeat)
         handler.removeCallbacks(liveUpdate)
         logWriter.shutdown()
