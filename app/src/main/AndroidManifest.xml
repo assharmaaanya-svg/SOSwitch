@@ -16,9 +16,17 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.SOSwitch">
 
+        <!--
+            launchMode singleTop so a re-launch is delivered to the EXISTING instance
+            through onNewIntent, which calls setIntent, rather than stacking a second
+            instance. Combined with the single-use consumption of the experiment extras
+            in MainActivity, this is what stops one experiment arm's wake-lock
+            configuration from silently surviving into the next.
+        -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.SOSwitch"
             android:windowSoftInputMode="adjustResize">
 

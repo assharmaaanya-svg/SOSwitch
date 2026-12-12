@@ -12,11 +12,11 @@
   all 12 device session CSVs, set read-only, with `PROVENANCE.txt`, `SHA256SUMS.txt` and
   `analyse.py`. Kept outside Git per the project rule on personal device logs; the
   analysis below is the committed record.
-- **Preservation caveat.** Only **byte-count equality** was verified against the device.
-  **SHA-256 verification is PENDING**: matching byte counts do not establish
-  byte-identical preservation, and the device was unplugged before checksums could be
-  taken. `SHA256SUMS.txt` records the preserved copies' checksums so the comparison can be
-  completed on reconnection. Until then, preservation rests on the weaker check.
+- **Preservation: SHA-256 VERIFIED, 12 December 2026.** All 12 preserved copies are
+  byte-identical to the device originals, confirmed by `sha256sum` on the device compared
+  against `SHA256SUMS.txt`, and **re-verified after the APK was replaced** to show the
+  install did not disturb the data. Byte-count equality alone, which was all the first
+  retrieval established, does not demonstrate this; the checksum comparison does.
 - **This is a preliminary experiment, NOT E1 or E2.**
 
 **Raw data was preserved and byte-verified before any analysis, and the application was
@@ -55,11 +55,14 @@ timestamp,heartbeat,uptime_seconds,motion_samples,elapsed_ms,awake_ms,sleep_ms
 ```
 
 **What "span" does and does not mean.** The figures below describe **recorded
-observations**, not service runtime. The service may have run longer and stopped writing,
-or stopped entirely, or been killed; the CSV cannot distinguish these, because it records
-no stop event and no exit reason. **Termination reason is an open question**, and
-`adb shell dumpsys activity exit-info com.soswitch.app` may still answer it — that check
-is pending reconnection.
+observations**, not service runtime. The CSV records no stop event and no exit reason, so
+on its own it cannot say whether the service ran longer and stopped writing, stopped
+itself, or was killed.
+
+**TERMINATION REASON RESOLVED, 12 December 2026.** `dumpsys activity exit-info` still held
+the record, archived as `exit-info-2026-12-12.txt`. **The process was killed by the
+system.** See §4.4 — this is the most consequential finding of the whole retrieval, and it
+is not about the wake lock.
 
 | Quantity | Value |
 |---|---|
@@ -141,6 +144,39 @@ Schema v3 addresses this directly: it records screen state as a *measurement* ra
 an inference, and adds per-sample timestamp statistics so a burst can be told from a
 genuinely higher rate.
 
+**4.4 THE SERVICE WAS KILLED BY THE SYSTEM AT 5.1 MINUTES.** This is why the run is
+short, and it is a finding in its own right.
+
+| Session | Started | Last row | Process exit | Reason | Ran |
+|---|---|---|---|---|---|
+| **006** `5f52a463` | 19:10:28 | 19:15:28 | **19:15:33.639** | **13 OTHER KILLS BY SYSTEM**, subreason 2006 | **5.1 min** |
+| `cd2206c2` | 19:54:00 | 19:59:00 | **19:59:08.927** | **13 OTHER KILLS BY SYSTEM**, subreason 2006 | **5.1 min** |
+
+Both records carry `importance=125`, which is `IMPORTANCE_FOREGROUND_SERVICE`: the process
+was **a running foreground service at the moment it was killed**. The description field
+names `uid 1000`, the system server, as the killer. By contrast every other exit in the
+log is `reason=10 (USER REQUESTED) subreason=21 (FORCE STOP)`, which corresponds to the
+deliberate stops and the APK reinstall at 19:09:26.
+
+Three things follow.
+
+1. **The experiment did not end because anyone stopped it.** It ended because the platform
+   terminated a foreground service after about five minutes, twice, consistently.
+2. **The partial wake lock did not prevent this.** Experiment 006 held the lock, acquired
+   62 seconds after the build was installed, and was killed anyway. A `PARTIAL_WAKE_LOCK`
+   keeps the CPU from sleeping; it does nothing to stop the system from killing the
+   process. These are different failure modes, and only the second one ends monitoring
+   altogether.
+3. **This bears directly on E1 and on whether the phone-only architecture is feasible on
+   this device.** The device runs `oplusrom V13.0.0` (realme/ColorOS), and the app is
+   **not** exempt from battery optimisation. E1 asks for 72 hours of service survival with
+   at least 99% heartbeat coverage. A foreground service that is killed at five minutes
+   does not reach that, and no amount of wake-lock tuning addresses it.
+
+This also changes what Experiments 007 and 008 can measure. If both arms are killed at
+about five minutes, the pair measures the OEM's process killer rather than the wake lock.
+The protocol must account for it before the arms are run.
+
 **4.3 The schema cannot record the test condition.** The columns are
 `timestamp,heartbeat,uptime_seconds,motion_samples,elapsed_ms,awake_ms,sleep_ms`. There is
 **no column for screen state, charging state, or whether the wake lock was held**, and
@@ -204,3 +240,11 @@ The repeat run also needs a stated, checkable protocol: start time, screen locke
 confirmed, unplugged and confirmed, battery at start, no interaction for the full 30
 minutes, and the file identified by `session_label` rather than by inference from
 modification times.
+
+## 8. Status of the follow-up checks
+
+| Check | Status |
+|---|---|
+| SHA-256 verification against device originals | **DONE, 12 December 2026, all 12 identical**, re-verified after the APK replace |
+| Termination reason (`dumpsys activity exit-info`) | **DONE, 12 December 2026**: killed by the system at 5.1 minutes, §4.4 |
+| Whether the wake lock improved deep-sleep behaviour | **STILL UNANSWERED.** Needs the paired 007/008 comparison, and that comparison needs the process-kill problem addressed first |

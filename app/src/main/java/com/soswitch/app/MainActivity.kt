@@ -4,6 +4,7 @@ package com.soswitch.app
 import androidx.compose.runtime.collectAsState
 import android.Manifest
 import android.content.Intent
+import android.util.Log
 import com.soswitch.app.instrumentation.ExperimentConfig
 import android.content.pm.PackageManager
 import android.os.Build
@@ -90,6 +91,24 @@ class MainActivity : ComponentActivity() {
      * With no extras the defaults apply: an unlabelled session WITH the wake lock
      * requested, which reproduces every experiment from 004 onward.
      */
+    /**
+     * A re-launch must replace the stored intent, or `getIntent()` would keep returning
+     * the one that first created this instance.
+     *
+     * Without this, arming experiment 007 with the wake lock disabled and later reopening
+     * the app from the launcher or from recents would resume this same instance still
+     * holding the 007 extras, and pressing Start would run the control arm while the
+     * operator believed they were running the intervention. That is a silent, invisible
+     * failure of a paired experiment, so it is closed in three places: here, by the
+     * single-use consumption in [launchProtectionService], and by the label and
+     * `lock_requested` written into every session's transition log so the arm can always
+     * be verified from the data rather than assumed.
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
+
     private fun launchProtectionService() {
         val config = ExperimentConfig.of(
             rawLabel = intent?.getStringExtra(ProtectionService.EXTRA_SESSION_LABEL),
@@ -109,6 +128,20 @@ class MainActivity : ComponentActivity() {
                     config.wakeLockEnabled
                 )
             }
+        )
+
+        // SINGLE USE. The configuration belongs to the session that was just started, not
+        // to this activity instance. Clearing it means a later Start that was not
+        // re-armed falls back to the documented defaults and is labelled "unlabelled",
+        // which is visible in the data, instead of quietly repeating the previous arm
+        // under its name.
+        intent?.removeExtra(ProtectionService.EXTRA_SESSION_LABEL)
+        intent?.removeExtra(ProtectionService.EXTRA_WAKE_LOCK_ENABLED)
+
+        Log.d(
+            "SOSwitch",
+            "Launching session label=${config.label} " +
+                    "wakeLockEnabled=${config.wakeLockEnabled}"
         )
     }
 
