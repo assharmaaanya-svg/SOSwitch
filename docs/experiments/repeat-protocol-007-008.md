@@ -1,0 +1,188 @@
+# Experiments 007 and 008 — paired wake-lock comparison: protocol
+
+- **Written:** 12 December 2026, **before any data was collected.**
+- **Status:** PREPARED, NOT RUN. Do not start either arm without following §6.
+- **Supersedes:** nothing. Experiment 006 stays as recorded, inconclusive.
+- **This is preliminary feasibility testing for E1. It is NOT the formal 72-hour E1
+  experiment,** and nothing from it may be reported as an E1 result.
+
+## 1. Why a pair, and not another single run
+
+Experiment 006 ran with the wake lock and looked excellent: zero deep sleep, every
+heartbeat on time. It established nothing, because there was no comparison run under the
+same conditions without the lock, and because nothing recorded showed what state the
+device was in. A single arm cannot separate "the lock worked" from "the device happened to
+be awake".
+
+007 and 008 are therefore a **paired comparison differing in exactly one variable**, run
+from **the same APK** so that no rebuild can introduce a second difference.
+
+| | **Experiment 007** | **Experiment 008** |
+|---|---|---|
+| Role | **control** | **intervention** |
+| Partial wake lock | **not requested** | **requested** |
+| Everything else | identical | identical |
+| Session label | `exp007-lock_off` | `exp008-lock_on` |
+
+## 2. Declared before the data exists
+
+These are fixed now so they cannot be chosen afterwards to flatter the result.
+
+| Quantity | Declared value |
+|---|---|
+| **Planned duration, each arm** | **30 minutes = 1800 s** |
+| **Heartbeat interval** | **60 s**, unchanged from experiments 002-006 |
+| **Completeness denominator** | **31 heartbeats** = 1 at start + 30 at 60 s intervals |
+| **Primary outcome** | share of elapsed time in deep sleep (`sleep_ms / elapsed_ms`) |
+| **Secondary outcomes** | heartbeat completeness against the 31 denominator; median, P95 and maximum heartbeat interval; heartbeat scheduling delay; accelerometer callbacks per elapsed and per awake second; largest sensor inter-sample gap; battery percentage change |
+| **Validity conditions** | screen off, off power, lock held for every heartbeat in 008 and for none in 007, no reboot, no premature termination |
+| **Analysis command** | `python3 -I tools/analyse_heartbeats.py <dir> --planned-minutes 30` |
+
+**The denominator is the point.** Experiment 006 reported "6 of 6 heartbeats, 100%" only
+because the denominator was taken from the span it happened to record. Against the planned
+31 it was **6/31 = 19.4%**, and it recorded 300 s of 1800 s = 16.7%. The analysis script
+now requires the planned figure and reports both.
+
+## 3. What the instrumentation records
+
+Schema version 3, written by every session from this build onward. Historical files are
+untouched and still readable; see `tools/analyse_heartbeats.py`.
+
+| Group | Fields |
+|---|---|
+| Identity | `schema_version`, `session_id`, `session_label`, `app_version`, `boot_id` |
+| Time | `wall_timestamp`, `heartbeat`, `uptime_seconds` |
+| Dual clock | `elapsed_ms`, `awake_ms`, `sleep_ms` |
+| Heartbeat scheduling | `hb_expected_ms`, `hb_actual_ms`, `hb_delay_ms` |
+| Wake lock | `lock_requested`, `lock_held`, `lock_acquired_at_ms`, `lock_released_at_ms` |
+| Power environment | `screen_on`, `charging`, `battery_pct`, `power_save`, `device_idle`, `ignoring_battery_optimisations` |
+| Sensor delivery | `requested_delay_us`, `motion_samples`, `sensor_events`, `sensor_gap_count`, `sensor_dt_min_ns`, `sensor_dt_median_ns`, `sensor_dt_p95_ns`, `sensor_dt_max_ns`, `sensor_dt_truncated`, `sensor_out_of_order` |
+
+Plus `transitions-<uuid>.csv`, which records screen, power, battery-saver and Doze changes
+**as they happen**. A 60-second snapshot can miss a screen that woke and slept again
+between heartbeats, which would leave a broken run looking clean.
+
+Three distinctions the schema now keeps, each of which 006 could not:
+
+- **Requested is not held.** `lock_requested` is the experiment's independent variable;
+  `lock_held` is what the framework reports back. They answer different questions.
+- **Held is not honoured.** `isHeld` means the lock was taken and neither released nor
+  timed out. It is **not** evidence that the platform kept the CPU awake throughout, which
+  is why the dual clock is retained as the primary outcome rather than `lock_held`.
+- **Unavailable is not false.** A measurement the platform cannot supply is written as an
+  **empty field**, never as `0`. `device_idle` empty means "not reported", which differs
+  from "not idle". The analyser warns rather than silently reading empty as zero.
+
+## 4. Conditions, identical across both arms
+
+1. Same device: realme RMX3686 (RE58A6L1), Android 13 / SDK 33.
+2. Same APK, same `app_version` string, no rebuild between arms.
+3. Screen locked, and confirmed locked.
+4. USB disconnected, and confirmed disconnected.
+5. Phone stationary, face up, on a surface that does not vibrate.
+6. No interaction for the full 30 minutes. Do not wake the screen to check progress;
+   that invalidates the arm and the transitions file will record it.
+7. Comparable initial battery: both arms start within **10 percentage points** of each
+   other, and neither below 40%.
+8. Identical battery-optimisation settings. `ignoring_battery_optimisations` is recorded
+   each heartbeat so a change is visible rather than assumed.
+9. Identical sensor configuration: `SENSOR_DELAY_GAME`, recorded as `requested_delay_us`.
+10. Run the two arms **close together in time** and in the same place, so background
+    activity and temperature are as similar as practical. Note the order; if the pair is
+    repeated, reverse it.
+
+## 5. Order and timing
+
+Run **007 (control) first**, then 008. Rationale: if the pair is cut short, the control is
+the arm we lack, since 006 already provides an uncontrolled lock-enabled observation.
+Leave at least 10 minutes between arms so the device settles.
+
+## 6. Exact commands
+
+See the reply accompanying this protocol for the step-by-step physical procedure. The
+commands themselves:
+
+```bash
+# Arm the session, then press Start in the app. The extras ride on the activity launch;
+# there is no user interface for them, by design.
+adb shell am start -n com.soswitch.app/.MainActivity \
+    --es session_label exp007-lock_off --ez wake_lock_enabled false
+```
+
+```bash
+adb shell am start -n com.soswitch.app/.MainActivity \
+    --es session_label exp008-lock_on --ez wake_lock_enabled true
+```
+
+**With no extras the defaults apply: wake lock REQUESTED, label `unlabelled`.** That
+default is deliberate, so an unconfigured run reproduces experiments 004-006 rather than
+silently becoming a control run.
+
+**Verify the arm before trusting the run.** The first transition row states it:
+
+```bash
+adb shell run-as com.soswitch.app cat no_backup/transitions-<uuid>.csv | head -3
+```
+
+## 7. Required checks on the device, before and after
+
+Before each arm, record: battery percentage, whether battery saver is on, whether the app
+is exempt from battery optimisation, and the time. After each arm, retrieve with SHA-256
+verification and check the termination reason:
+
+```bash
+adb shell dumpsys activity exit-info com.soswitch.app
+```
+
+That last command is **also outstanding for Experiment 006**, whose termination reason is
+still unknown.
+
+## 8. Analysis
+
+For each arm, report: recorded versus planned duration; heartbeat completeness against the
+declared 31; median, P95 and maximum heartbeat interval; heartbeat scheduling delays; CPU
+awake and deep sleep proportions; accelerometer callback rates per elapsed and per awake
+second; sensor timestamp gaps and delivery interruptions; wake-lock and device-idle
+transitions; battery consumption; and all missing data and premature termination.
+
+Then compare the arms on the primary outcome, reporting the difference with both arms'
+validity conditions stated alongside it.
+
+## 9. What may and may not be claimed afterwards
+
+**May not be claimed from one pair:** that the partial wake lock causes improved
+background monitoring reliability. One pair on one device is a single observation under
+one set of conditions. Repeat the pair, reversing the order, before treating the direction
+as real — and even then this is preliminary feasibility work, not E1.
+
+**May not be claimed ever from this experiment:** any emergency-detection figure, any
+sensing-coverage figure, or any E1 result. **Heartbeat completeness is not sensor
+coverage**: it establishes that the 60-second handler ran, not that accelerometer events
+were arriving between heartbeats. Only the sensor interval statistics speak to delivery,
+and only for the intervals in which they were recorded.
+
+**May be claimed, if the validity conditions hold:** the measured difference between the
+arms on each declared outcome, on this device, on this date, under these conditions, with
+the protocol deviations listed.
+
+## 10. Deviation log — fill in during the run, not afterwards
+
+| Field | 007 | 008 |
+|---|---|---|
+| Date and start time (GST) | | |
+| Stop time (GST) | | |
+| Battery at start / end | | |
+| Battery saver on? | | |
+| Exempt from battery optimisation? | | |
+| Screen confirmed locked? | | |
+| USB confirmed disconnected? | | |
+| Phone location and surface | | |
+| Any interaction during the run | | |
+| Any notification, call or alarm | | |
+| Termination: planned, or reason | | |
+| `exit-info` result | | |
+| Session UUID | | |
+| SHA-256 verified on retrieval? | | |
+| Other deviations | | |
+
+An empty cell is a missing measurement, not a zero, and must be reported as missing.

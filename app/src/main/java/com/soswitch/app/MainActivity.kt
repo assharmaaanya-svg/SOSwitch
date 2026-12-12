@@ -4,6 +4,7 @@ package com.soswitch.app
 import androidx.compose.runtime.collectAsState
 import android.Manifest
 import android.content.Intent
+import com.soswitch.app.instrumentation.ExperimentConfig
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -74,9 +75,40 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Starts monitoring, forwarding any experiment configuration that was supplied when
+     * this activity was launched.
+     *
+     * There is NO user interface for this, by design: the Start button is unchanged, and
+     * DESIGN.md governs anything a protected person would see. The configuration arrives
+     * from the launching intent instead, which is how the paired experiments 007 and 008
+     * run from one APK:
+     *
+     *   adb shell am start -n com.soswitch.app/.MainActivity \
+     *       --es session_label exp007-lock_off --ez wake_lock_enabled false
+     *
+     * With no extras the defaults apply: an unlabelled session WITH the wake lock
+     * requested, which reproduces every experiment from 004 onward.
+     */
     private fun launchProtectionService() {
+        val config = ExperimentConfig.of(
+            rawLabel = intent?.getStringExtra(ProtectionService.EXTRA_SESSION_LABEL),
+            rawWakeLockEnabled =
+                if (intent?.hasExtra(ProtectionService.EXTRA_WAKE_LOCK_ENABLED) == true) {
+                    intent.getBooleanExtra(ProtectionService.EXTRA_WAKE_LOCK_ENABLED, true)
+                } else {
+                    null
+                }
+        )
+
         startForegroundService(
-            Intent(this, ProtectionService::class.java)
+            Intent(this, ProtectionService::class.java).apply {
+                putExtra(ProtectionService.EXTRA_SESSION_LABEL, config.label)
+                putExtra(
+                    ProtectionService.EXTRA_WAKE_LOCK_ENABLED,
+                    config.wakeLockEnabled
+                )
+            }
         )
     }
 

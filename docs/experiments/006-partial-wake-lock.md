@@ -3,13 +3,20 @@
 - **Experiment run:** 9 December 2026, ~19:10 GST
 - **Retrieved and analysed:** 12 December 2026
 - **Device:** realme RMX3686 (RE58A6L1), Android 13 / SDK 33, serial IVINSSBYOR6L9LJ7
-- **Verdict:** **INCONCLUSIVE.** The run covers 5 minutes of a planned 30, its sensor
-  delivery is unexplained and unlike every comparison run, and nothing recorded
-  establishes the device was in the intended locked, unplugged state.
+- **Verdict:** **INCONCLUSIVE, and encouraging.** The run covers 5 minutes of *recorded
+  observations* out of a planned 30, its sensor delivery is unexplained and unlike every
+  comparison run, and nothing recorded establishes the device was in the intended locked,
+  unplugged state. Nothing here suggests the wake lock fails; the data simply cannot
+  attribute what it shows.
 - **Raw data:** `~/Desktop/SOSwitch-Evidence/2026-12-12-experiment-006-retrieval/raw/`,
-  all 12 device session CSVs, byte-verified against the device and set read-only, with
-  `PROVENANCE.txt` and `analyse.py`. Kept outside Git per the project rule on personal
-  device logs; the analysis below is the committed record.
+  all 12 device session CSVs, set read-only, with `PROVENANCE.txt`, `SHA256SUMS.txt` and
+  `analyse.py`. Kept outside Git per the project rule on personal device logs; the
+  analysis below is the committed record.
+- **Preservation caveat.** Only **byte-count equality** was verified against the device.
+  **SHA-256 verification is PENDING**: matching byte counts do not establish
+  byte-identical preservation, and the device was unplugged before checksums could be
+  taken. `SHA256SUMS.txt` records the preserved copies' checksums so the comparison can be
+  completed on reconnection. Until then, preservation rests on the weaker check.
 - **This is a preliminary experiment, NOT E1 or E2.**
 
 **Raw data was preserved and byte-verified before any analysis, and the application was
@@ -47,15 +54,29 @@ timestamp,heartbeat,uptime_seconds,motion_samples,elapsed_ms,awake_ms,sleep_ms
 2026-12-09T15:15:28.558279Z,6,300,25021,300020,300020,0
 ```
 
+**What "span" does and does not mean.** The figures below describe **recorded
+observations**, not service runtime. The service may have run longer and stopped writing,
+or stopped entirely, or been killed; the CSV cannot distinguish these, because it records
+no stop event and no exit reason. **Termination reason is an open question**, and
+`adb shell dumpsys activity exit-info com.soswitch.app` may still answer it — that check
+is pending reconnection.
+
 | Quantity | Value |
 |---|---|
-| Span | **300.0 s — 5.0 minutes of a planned 30** |
-| Heartbeats recorded / nominal | **6 / 6 = 100%** |
+| Span of recorded observations | **300.0 s, against a planned 1800 s** |
+| Heartbeats recorded / nominal | **6 / 6 = 100%** (see the caveat below) |
 | Longest inter-heartbeat gap | **60.002 s** |
 | Deep sleep | **0 ms throughout; 0.0% of elapsed time** |
 | Clock identity `awake + sleep − elapsed` | 0 ms at every row |
 | Callbacks per elapsed second | **83.40** |
 | Per-interval delivery | 54.05, **90.33, 91.63, 91.65, 89.35** Hz |
+
+**Heartbeat completeness is NOT sensor coverage.** A delivered heartbeat establishes that
+the 60-second handler ran. It says nothing about whether accelerometer events were arriving
+between heartbeats, nor whether any were dropped. The two are different quantities and
+100% of the first does not imply any particular value of the second. Only the per-sample
+timestamp statistics added in schema v3 can speak to delivery continuity, and Experiment
+006 has none.
 
 ## 3. Comparison with Experiments 003 and 005
 
@@ -75,8 +96,9 @@ no deep sleep at all. **It does not establish that the wake lock caused it.**
 
 ## 4. Why the wake-lock question remains unanswered
 
-**4.1 The run is too short to probe the failure it was meant to fix.** 300 s of a planned
-1800 s, 16.7%. The phenomenon at issue — a 673.7 s gap in 003, a 411.6 s gap in 005 — is
+**4.1 The recorded observations are too short to probe the failure the experiment
+targets.** 300 s of a planned 1800 s, 16.7%, and whether the *service* ran that long is
+unknown. The phenomenon at issue — a 673.7 s gap in 003, a 411.6 s gap in 005 — is
 longer than the entire 006 run. A clean five minutes is not evidence about ten-minute
 gaps. The 40-minute lock timeout never came near expiring, so even the documented caveat
 about analysing the first interval separately does not arise.
@@ -94,17 +116,30 @@ Hz**. Three candidate explanations were checked:
   private per-instance field; `MonitoringState` holds only the published snapshot. A
   leaked listener from the aborted 19:09:31 session would increment that instance's
   counter, not this one's, and each session writes its own UUID-named file.
-- *A higher actual delivery rate from the sensor* — **the remaining ordinary
-  explanation.** On Android the accelerometer is shared and the hardware delivers at the
-  fastest rate any client has requested, so another active sensor client raises the rate
-  every listener sees.
+- *A higher actual delivery rate from the sensor* — **the remaining explanation, with at
+  least three distinct candidate causes that this data cannot separate:**
+  1. **another sensor client** requesting a faster rate, since the accelerometer is shared
+     and the hardware delivers at the fastest rate any client has requested, so every
+     listener sees the raised rate;
+  2. **device-dependent sampling behaviour** — `SENSOR_DELAY_GAME` is a *hint*, not a
+     contract, and a vendor HAL may choose a faster rate or change batching behaviour for
+     reasons of its own;
+  3. **batched delivery being flushed**, which concentrates callbacks into bursts and
+     inflates a per-interval rate computed from counts alone.
 
 A `PARTIAL_WAKE_LOCK` holds the CPU. **It has no mechanism to raise accelerometer delivery
-from 54 Hz to 90 Hz.** So the elevated rate indicates the device was in a *different state*
-during 006 than during 002, 003 and 005 — plausibly with an active screen and other sensor
-clients running, which independently prevents deep sleep. That is exactly the confound the
-experiment needed to exclude, and the first interval's ordinary 54.05 Hz followed by a jump
-to 90 Hz is consistent with something beginning about a minute into the run.
+from 54 Hz to 90 Hz**, so whatever caused the elevated rate was not the lock. Beyond that,
+**this data cannot identify the cause, and screen state must not be inferred from sampling
+frequency** — an earlier draft of this analysis said the rate was "plausibly" an active
+screen, which was an inference the evidence does not support and is retracted here. What
+the anomaly does establish is that **the sensor stack behaved differently during 006 than
+during 002, 003 and 005**, which is enough to break comparability on its own. The first
+interval's ordinary 54.05 Hz followed by a jump to ~90 Hz locates the change at about a
+minute into the run but says nothing about its cause.
+
+Schema v3 addresses this directly: it records screen state as a *measurement* rather than
+an inference, and adds per-sample timestamp statistics so a burst can be told from a
+genuinely higher rate.
 
 **4.3 The schema cannot record the test condition.** The columns are
 `timestamp,heartbeat,uptime_seconds,motion_samples,elapsed_ms,awake_ms,sleep_ms`. There is
