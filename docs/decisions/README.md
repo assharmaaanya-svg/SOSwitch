@@ -1,0 +1,23 @@
+# Engineering decision records
+
+One file per decision, numbered, append-only. Never rewrite a record: if a decision
+changes, add a new record and mark the old one superseded by it.
+
+Each record states the date, the decision, who approved it, the alternatives
+considered, the reasoning, the tests or evidence that hold it in place, the risks
+accepted, and what would make us revisit it.
+
+These records are the engineering history. Aanya keeps her own separate working log;
+nothing here replaces it.
+
+Architecture decisions D1-D14 live in the architecture PDF's own register (Part XXII).
+Records here are numbered from 0001 and are additional to those.
+
+| # | Decision | Status |
+|---|---|---|
+| [0001](0001-m5-routine-data-contract-is-inadequate.md) | M5's routine data contract is statistically inadequate and will be redesigned | Accepted; redesign specified, not yet implemented |
+| [0002](0002-keep-positive-only-correlation-discount.md) | Keep the architecture's positive-only correlation discount for now | Accepted; open research question |
+| [0003](0003-unify-check-in-threshold-at-2.5.md) | One uncalibrated check-in threshold of 2.5 everywhere | Accepted |
+| [0004](0004-root-design-md-is-canonical.md) | The root `DESIGN.md` is the canonical design source | Accepted |
+| [0005](0005-routine-history-stays-on-device.md) | Personal routine history and histograms never leave the device | Accepted |
+| [0006](0006-alarm-pathway-needs-event-segmentation.md) | The alarm pathway needs beep-event segmentation, not frame counting | Accepted; design pending |

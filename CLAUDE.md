@@ -1,0 +1,278 @@
+# SOSwitch — Claude Code engineering handover
+
+**Project:** Technovation Girls 2027 Junior | **Developer / product owner:** Aanya (solo)
+**Handover:** 12 December 2026, UAE time | **Last documented coding session:** 10 December 2026
+**Repository:** private `assharmaaanya-svg/SOSwitch` | **Application ID:** `com.soswitch.app`
+
+You are the implementation partner for SOSwitch. Work directly in the existing repository, not in a new application. Aanya owns the product decisions, learning, experimentation and final submission. ChatGPT has provided research, mathematical explanations, architecture review, incremental implementation guidance and working-log assistance; it remains an independent review and planning partner. Explain your work so Aanya can understand, reproduce and defend it. Do not imply AI-generated code was written independently by her.
+
+## 1. Read these sources before coding
+
+1. **`Unwitnessed Emergency Detection Product and Engineering Architecture (2).pdf`** (present in the repository root), the revised 58-page phone-only architecture. **Verified by content on 12 December 2026** as the correct revised document: decision D3 of 9 December 2026 selects Architecture A (phone only), and Part IX is titled "Hardware (removed)". The handover previously named a `(1)` file, which is not present; identify the document by these contents, not by its filename, and do not use any older PDF that still describes room hardware. Read the entire revised architecture at the start of the handover; revisit the specific sections for every feature. Treat the PDF's reference sketches as untested specifications, not ready-to-run code. Distinguish its facts, recommendations, assumptions, targets, unverified claims and future features.
+2. **`DESIGN.md` at the repository root**, the revised Night Sky design rules. This is the canonical copy (decision 0004, 12 December 2026). `app/DESIGN.md` now holds only a pointer to it and must never regain design content. Read the actual current root file before touching UI. It overrides the PDF's older visual styling. Aanya must provide a sketch before any new user-facing screen. Do not invent a layout or choose a final font without her approval.
+3. **The actual checked-out repository**, including existing tests, Gradle configuration, manifests, Git history and any development notes. This is the authority on what is actually implemented. This handover is a historical snapshot, not a live code inspection. If code differs from this file, inspect and report the difference before modifying it. Do not overwrite newer work to match this snapshot.
+
+Use architecture as the target, DESIGN.md for presentation, code and reproducible evidence for current reality. If safety or privacy is at issue, or sources conflict, record the conflict and choose no unsafe behavior; obtain Aanya's decision before consequential changes. Ask for missing architecture/design files rather than reconstructing them from guesses. For PDF references, cite Part/section and PDF page, not just the filename. Do not treat competition dates or Android/cloud policy claims in the PDF as independently verified current facts; check official sources before relying on them.
+
+### Architecture map
+
+| Part | Use it for |
+|---|---|
+| I–III | Problem, target users, feature/validation chain F1–F7, observability limits, software-only scope |
+| IV–V (pp. 10–15) | IMU, audio, usage features; M1–M5, calibration, inference budget |
+| VI (pp. 15–22) | Evidence, decay, correlation, decision theory, verification, pseudocode, scenarios, robustness, ablations |
+| VII | Datasets, ethical data collection, leakage-free splits, reproducibility |
+| VIII | Android foreground service, permissions, threading, modules, battery, responder push |
+| IX–XII | Hardware removed; escalation, UX and Firebase backend (read current sections, not older hardware plan) |
+| XIII–XIV | Privacy, security, failure analysis, experimental metrics and user research |
+| XV–XVI | Original contribution, repository structure, module interfaces and reference sketches |
+| XVII–XVIII (pp. 49–52) | Feasibility experiment gates and development roadmap |
+| Remaining sections | Risks, decisions and source verification; consult as needed |
+
+## 2. Product intent and scope (non-negotiable)
+
+SOSwitch is an Android-first, phone-based system for older people who spend time alone, initially in Abu Dhabi. It notices *possible* emergencies, checks with the person first, alerts their chosen circle if they cannot answer or explicitly request help, then tracks whether somebody actually claims the incident. It is not a diagnosis system or replacement for emergency services. The competition prototype must remain clearly labelled experimental; do not use it for actual protection.
+
+Core pathways: fall/collapse-like motion with corroborating evidence when the phone is carried or near; spoken help within microphone range; audible environmental alarm recognition; prolonged atypical phone inactivity; manual help request. No claim to detect all falls, seizures, stroke, choking, cardiac arrest or fire itself. A phone cannot reliably observe a person who is out of sensing range. Inactivity is a slow safety net, not immediate detection. Home context is a limited proxy, not proof the person is present.
+
+Original contribution to protect (Part XV): correlation-aware fusion; verification before contact alerts; personalisation from OK-labelled evidence and response-time drills; closed-loop response/claim/escalation; honest coverage reporting. The novelty is the testable combination, not claiming that individual filters or classifiers are new.
+
+Do not add cameras, room hardware, watches, background location tracking, automatic emergency-service calls, SMS/call-log permissions, cloud speech recognition, LLM-based emergency classification, or persistent/raw product audio uploads. Retain English-first MVP and Arabic support as specified; Arabic phrase spotting and voice-call fallback may be cut as stretch features if feasibility dictates. Any optional calls must be consenting-contact test calls under the architecture, never automatically to EMS. Never expand scope to distract from the core loop.
+
+## 3. Working environment and Git
+
+- Native Kotlin + Jetpack Compose, Material 3; Gradle wrapper and JUnit local JVM tests. Inspect actual Kotlin/AGP/SDK/dependency versions; don't upgrade just for convenience.
+- MacBook Air M1 (2020), 8 GB RAM. Emulator previously caused serious resource problems; use laptop JVM tests first, then physical Android devices. Realme RMX3686 was the USB test device. Do not assume it is currently attached. Do not change device settings, force Doze, deploy apps, or start real notification tests without Aanya's approval.
+- Project was at `~/AndroidStudioProjects/SOSwitch`. Use repo-relative paths, not hard-coded personal paths. Known package directory: `app/src/main/java/com/soswitch/app/`; local tests: `app/src/test/java/com/soswitch/app/`. Check actual tree.
+- **Verified baseline as of 12 December 2026: commit `115f03b`** ("Add pure-Kotlin detection core and dual-clock service instrumentation"), which committed the whole detection core, all test classes and the dual-clock/wake-lock service changes that were previously uncommitted. Its parent `b2c8188` was the last pushed checkpoint; earlier `e34e047`, `4e18970`, `1549c7b`. **`115f03b` and later commits are local only unless Aanya has pushed them.** Git may have advanced since. Inspect `git status --short`, `git branch --show-current`, `git log -8 --oneline` and local-vs-remote state. Do not expose authenticated remote URLs.
+- Preserve uncommitted changes, existing tests, data and results. Never reset hard, force-push, delete branches, rewrite history or discard unrelated edits. Stage only relevant files; commit/push on Aanya's approval. Use small feature branches/commits and clear messages. Solo developer: request her review rather than inventing a second reviewer (PDF team roles assume 4–5 people).
+- Keep repository private. A prior credential exposure was noted; revocation is not independently verified. Do not search for, print, reuse, commit or request personal access tokens. Have owner verify revocation separately. No secrets, service-account JSON, signing keys, participant information, raw recordings, home identifiers or personal device logs in Git. Use least-privilege authentication and ignored local config. Do not send private code/data to outside services without permission.
+
+### Standard verification commands (from repo root)
+
+```bash
+./gradlew :app:testDebugUnitTest
+./gradlew :app:assembleDebug
+# If applicable, run lint and relevant additional module tests.
+open app/build/reports/tests/testDebugUnitTest/index.html
+```
+
+If modules change, update these commands explicitly. Tests belong under `src/test`, not `src/main`. Use real XML/HTML results, not just BUILD SUCCESSFUL, for test-count claims. Up-to-date tasks can reuse results; use `--rerun-tasks` when a fresh baseline is necessary. Preserve original reports outside generated build folders; no overwriting historical evidence. A failed build is a finding, not permission to weaken an assertion. Read the first error, fix root cause, retest.
+
+## 4. Current implementation snapshot: Android infrastructure (9 December)
+
+Expected files/features, verify in checkout:
+
+| Component | Current known implementation |
+|---|---|
+| `ProtectionService.kt` | Foreground health service, `SensorEventListener`, default accelerometer at `SENSOR_DELAY_GAME` (~50 Hz target); counts callbacks only, does not yet extract motion features. Handler heartbeat every 60 s, separate 1 s diagnostic updates; notification, registration/unregistration, START_NOT_STICKY. |
+| `AndroidManifest.xml` | Foreground service/health, ACTIVITY_RECOGNITION, POST_NOTIFICATIONS, WAKE_LOCK for experiment; current microphone support not implemented. Check current platform requirements before adding permissions. |
+| `MonitoringState.kt` | StateFlow snapshot for running, sensor registration, uptime, heartbeat count, sample count and estimated Hz. Running/registered is not proof of coverage. |
+| `MainActivity.kt` | Temporary Start/Stop and developer readouts; permission requests; not the final protected-person UI. |
+| `Color.kt`, `Theme.kt`, `Type.kt` | Initial Night Sky tokens, system light/dark, provisional system font, no dynamic wallpaper colors. Accessibility/unused theme roles not fully verified. |
+| CSV logging | Unique `heartbeat-<UUID>.csv` in `noBackupFilesDir`, single IO executor, header and heartbeat rows, normal shutdown. |
+| Dual clock experiment | `elapsedRealtime()` (includes sleep) and `uptimeMillis()` (excludes deep sleep); difference measures elapsed time spent asleep. Added `elapsed_ms,awake_ms,sleep_ms` columns. |
+| Partial wake-lock experiment | `PowerManager.PARTIAL_WAKE_LOCK`, tag `SOSwitch:Monitoring`, non-reference-counted, acquired with 40-minute timeout and released on destruction. Experimental only, not an always-on solution. Doze/OS restrictions may still interrupt execution. |
+
+Existing logger schema after dual-clock changes:
+
+```text
+timestamp,heartbeat,uptime_seconds,motion_samples,elapsed_ms,awake_ms,sleep_ms
+```
+
+Earlier CSVs have just the first four columns. Preserve backwards readability. Wall timestamp is for records; monotonic time for durations. Never infer uninterrupted sensing from the count or foreground notification alone. Avoid changing monitoring instrumentation until the pending controlled experiment is recovered, or document exactly which code/config produced each result.
+
+### Physical-device evidence: preliminary experiments, NOT formal E1/E3
+
+| Experiment | Recorded evidence / interpretation |
+|---|---|
+| 001 | Connected phone: later three intervals ~60 s, ~50.7 samples/s; earlier interval 83.181 s; later heartbeat #10 at 1250 s, 27200 callbacks. |
+| 002 | Persistent CSV verified; first 120 s ~50 Hz. Later #31 at 1800 s, 105581 callbacks; #32 at 2004 s, 109078; interval 204.683 s, ~17.09 callbacks/s during that interval. |
+| 003 | Locked, unplugged baseline, ~46 min as reported, battery 99→98%. Final CSV row #12 at 2687 s, 36002 callbacks; longest logged gap 673.743 s; average ~13.40 callbacks/s, 12 recorded heartbeats vs 45 nominal scheduled through last record (including initial). Relative sample delivery ~26.8% of nominal 50 Hz, NOT coverage or emergency accuracy. |
+| 004 | Awake dual-clock check: elapsed 60014 ms, awake 60014 ms, sleep 0, 3197 callbacks (~53.28 Hz). |
+| 005 | Locked baseline: last observed row elapsed 775340 ms, awake 120013 ms, sleep 655327 ms, 6328 callbacks. ~84.5% asleep through last logged row, ~52.73 callbacks/s per awake second versus ~8.16 per elapsed second. Longest observed interval ~411.556 s. Reported full duration inconsistent with timestamps; do not claim completed 30 min. |
+| 006 | Partial wake-lock test initiated 9 Dec ~19:10 GST, battery 100%, planned 30 min locked/unplugged. Results NOT recovered in documented conversation. Smoke test confirmed acquire/release only. Lock timeout 40 min; if run longer, analyse initial planned interval separately, not the entire run as lock-held. |
+
+Retrieve pending experiment with Aanya on phone, without guessing filenames:
+
+```bash
+ADB="$HOME/Library/Android/sdk/platform-tools/adb"
+"$ADB" devices
+"$ADB" shell run-as com.soswitch.app ls -lt no_backup
+# Replace EXACT_FILENAME with the verified Experiment 006 session file.
+"$ADB" shell run-as com.soswitch.app cat no_backup/EXACT_FILENAME > "$HOME/Desktop/SOSwitch-experiment-006.csv"
+```
+
+Check correct session, actual start/end, lock duration, screen state, battery, charging, reboot/redeploy events, longest gaps and expected vs recorded heartbeats. Use raw CSV, not screenshots alone. If phone unavailable, work on independent core tasks and clearly retain feasibility as pending. Never fabricate battery change or duration. Keep participant data local.
+
+## 5. Current implementation snapshot: pure Kotlin detection core (10 December)
+
+Package `com.soswitch.app.detection` in app module. The architecture eventually wants a separate pure JVM `core-fusion` module; package is an interim arrangement. Do not restructure the whole project before a baseline test. No actual sensor models or alerts currently connected to this core.
+
+| File | Known responsibilities / APIs |
+|---|---|
+| `Evidence.kt` | `Evidence(source, group, timestampMs, logLikelihoodRatio)`; IMPACT, IMMOBILITY, VOICE, ALARM, ROUTINE, RESPONSE. ROUTINE is provisional extra group, not in original five. |
+| `EvidenceDecay.kt` | `calculate(initialEvidence, elapsedSeconds, timeConstantSeconds)` = exponential decay; finite/positive validation. |
+| `FusionConfig.kt` | `GroupConfig(timeConstantSeconds, correlationDiscount)` and `forGroup(group)`; fixed provisional parameters below. |
+| `FusionEngine.kt` | `calculateScore(evidence, currentTimeMs)`; validates values, deduplicates latest group/source, decays, discounts positives, sums negatives. Optimised to single-pass max/additional sum; no sorting for aggregation. |
+| `DecisionEngine.kt` | `DecisionConfig` and `evaluate(score, config)`; CONTINUE_MONITORING, OBSERVE_MORE_CLOSELY, INITIATE_CHECK_IN. **Unified 12 December 2026 (decision 0003): defaults are 2.0/2.5 everywhere, and `DetectionController` now uses those defaults instead of restating them.** Previously the standalone default was 2/5 while the controller passed 2/2.5, so identical evidence gave different decisions depending on the caller. 2.5 is the illustrative Part VI.5 value and is explicitly uncalibrated. |
+| `EmergencyState.kt` | 8 states, 12 events, `EmergencySnapshot(state, enteredAtMs, deadlineMs, reason)`. |
+| `VerificationGate.kt` | `transition(current, event, nowMs, config, reason)`; check-in and cancel-window transitions; `VerificationConfig(30000,10000)` ms by default. Timeout precedence added and tested. Other states mostly not implemented. |
+| `ResponseTimeCalibration.kt` | `percentile(values, probability)` and `calculateCheckInDuration(responseTimesSeconds)`; min 5 trials, P95 interpolation, 30 s floor, 1.5 multiplier, ceiling to ms; not connected to controller yet. |
+| `DetectionController.kt` | `addEvidence`, `evaluate`, `handleEvent`, `evaluateAlarmPattern`; returns `DetectionResult(timestampMs,evidenceScore,decision,emergency,activeEvidenceCount)`; mutable latest-evidence map, monotonic evaluation guard, group-specific expiry, clear evidence on return to monitoring. |
+| `AlarmPatternDetector.kt` | `isPatternDetected(beepTimesMs, nowMs)`: distinct timestamps in inclusive 10 s window, at least 3 beeps. Synthetic input only. |
+| `RoutineModel.kt` | Present and compiling, **but M5 is NOT complete and v1 is superseded.** 168 hour bins, `RoutineObservation`, `RoutineConfig`, `RoutineStatus`, `RoutineResult`, `calculateHourOfWeek(dayOfWeek,hourOfDay)`, `evaluate(...)`. It has **no callers** (grep returns only `EvidenceGroup.ROUTINE` and its `FusionConfig` entry) and no persistence. Decision 0001 records its data contract as statistically inadequate: `RoutineObservation` has no day identity, so 100 readings from one episode count as 100 observations. Covered by targeted characterisation tests only (16, split stable/inadequate). **Replacement specified in `docs/specs/m5-routine-model-v2.md`; do not implement it before Aanya approves that spec.** |
+
+### Mathematical contract (Parts V–VI)
+
+- True LLR: `lambda = ln(P(x|emergency)/P(x|normal))`. From calibrated posterior `p` with calibration prevalence `pi`: `lambda = logit(p) - logit(pi)`. Fit calibration only on held-out development/calibration data, not frozen test. Current numbers are synthetic likelihood-inspired scores, not true calibrated probabilities. Do not apply emergency prevalence twice. Correlation/decay heuristics invalidate exact Bayesian and Wald error guarantees.
+- Decay: `l(t) = lambda * exp(-(t - te)/tauG)` with seconds consistent with tau. At `5*tauG`, fraction `exp(-5) = 0.006737947`. Current controller discards at age >= group-specific `5*tauG`; PDF reference sketch uses global max horizon. This is a documented deviation. Expiry of negative evidence may cause threshold crossing; do not ignore it.
+- Per group: largest positive decayed value + `kappaG * sum(other positive values)` + all negative values. Sum group scores. `0<=kappa<=1`. A single-pass accumulator tracks strongest positive, other positive sum and negative sum (when new max found, previous max enters additional sum). Expected O(k) with ordinary hash-map grouping, O(k) space. Do not claim measured speedup or battery reduction. Positive aggregation lies between max and sum. Negative dependence and cross-group correlation are unresolved.
+
+| Group | tau (seconds) | kappa |
+|---|---:|---:|
+| IMPACT | 120 | 0.30 |
+| IMMOBILITY | 60 | 0.30 |
+| VOICE | 120 | 0.20 |
+| ALARM | 90 | 0.20 |
+| ROUTINE | 300 | 0.30 |
+| RESPONSE | 60 | 0.30 |
+
+All parameters are provisional; only some match illustrative PDF values. Estimate kappa on development data from joint evidence vs individual evidence (VI.6). Avoid double-counting routine inactivity with post-impact immobility. Latest-by-source dedup is not event dedup; equal-timestamp ties, late data, stale data after clearing and repeated real events need review. Bound source IDs and numerical magnitudes; protect against overflow and invalid data. No arbitrary retuning without experiments.
+
+- `theta_observe=2` is an extra prototype decision label, not the architecture's second (contact-alert) threshold. **Reconciled 12 December 2026 (decision 0003): `theta_check=2.5` everywhere**, the illustrative PDF value, configurable per instance and explicitly uncalibrated. `DecisionEngineTest` pins the defaults and asserts standalone/controller agreement so the drift cannot return. Cost ordering `C_falseCheckin << C_falseAlert << C_miss`; select check-in threshold on validation sensitivity/false-check-in burden. Contact-alert decision requires verification, not a higher numeric score alone.
+- Percentile interpolation: sort n values, `h=p*(n-1)`, `i=floor(h)`, `j=ceil(h)`, `q=x[i]+(h-i)*(x[j]-x[i])`. Note the weights, zero-based: at n=100, p=0.99 this is `h=98.01`, giving `q = 0.99*x[98] + 0.01*x[99]`, i.e. **0.99 x second-largest + 0.01 x maximum** -- dominated by the second-largest, not the maximum. The estimate is a convex combination of two sample values, so it can never exceed the sample maximum. Check-in time `max(30,1.5*P95)` seconds; example sorted `[8,9,11,12,14,15,16,18,22,30]` gives P95=26.4, duration=39.6 s. **Verified 12 December 2026: the exact result is 39600 ms**, since `1.5 x 26.399999999999999 = 39.59999999999999` and `ceil(39599.99999...) = 39600`. The existing test asserts the range `39600..39601`, which passes but hides the exact value. Min 5 trials is provisional and statistically weak. Address nonresponse, repeated trials, actual captured timestamp and appropriate upper bound with user research.
+- Architecture worked fall example: at t=0, impact 2 and sound 1.5 → `2+0.3*1.5=2.45` (no check-in). At t=45 s, stillness 1.2 and no-use 0.2 → `2.45*exp(-45/120)+1.26=2.9438587328...`, check-in. No response until t=75 → ALERTING (software only). OK at t=50 → monitoring and clear. Ordinary addition 3.5 would prompt at t=0; this is a synthetic trade-off demonstration, not proof of fewer false alarms. Dropped phone: 2 at t=0, unlock -3 at t=4 → `2*exp(-4/120)-3≈-1.065568`, remain monitoring.
+
+### Verification and temporal contract (VI.3–VI.4)
+
+States: MONITORING, CHECK_IN, CANCEL_WINDOW, ALERTING, ACKNOWLEDGED, RESOLVED, DEGRADED, PAUSED. Events: CHECK_IN_REQUIRED, EXPLICIT_HELP, USER_OK, USER_HELP, USER_CANCEL, DEADLINE_REACHED, RESPONDER_ACKNOWLEDGED, RESPONDER_RELEASED, INCIDENT_RESOLVED, COVERAGE_LOST, USER_PAUSE, RESUME.
+
+- Invariant: no MONITORING → ALERTING without CHECK_IN or CANCEL_WINDOW. Evidence/alarms/routine trigger check-in; explicit help from monitoring or check-in uses cancel window; USER_HELP during check-in can request alert. Accepted OK returns to monitoring, log snapshot as labelled personal negative then clear evidence (currently clear only). Accepted cancel returns to monitoring, log cancellation. Repeated check-in requests must not extend deadline. Score decaying below threshold does not cancel active check-in.
+- Current deadline policy: half-open response window `[entry, deadline)`; process timeout first at/after deadline even if OK/cancel is processed first. This is an explicitly provisional decision; PDF pseudocode lists response before timeout, so do not represent it as exact PDF policy. Regression tests cover same processing timestamps, not concurrency. Need captured-event times, window/incident IDs, serial processing, delayed OK/cancel handling and update/withdrawal semantics before real alerts. Do not silently discard genuine user responses or send misleading alerts. Prevent repeated explicit help from indefinitely postponing an existing deadline.
+- `ALERTING` is an internal software state only, not evidence an external alert was delivered. Complete responder claim/release/ETA expiry, resolution, pause/auto-resume and degraded handling. Separate coverage status from incident workflow as needed so network/sensor loss cannot erase an unresolved incident. Do not conflate coverage loss with a medical incident; watchdog reports offline status separately. Review architecture state diagrams/tables and record any extension.
+- Need injectable clock, actual serial event loop, 1 Hz evaluation plus on new evidence, persist state/deadline/evidence snapshot on every transition, recover same-boot deadlines after process death, handle reboot clock reset safely, reprompt, durable idempotent outbox/retries and no repeated alerts. No unsynchronised calls from sensor/audio/UI threads. Current controller is stateful pure-Kotlin code, not yet strictly pure function of inputs.
+
+### Alarm and routine pathways (latest work)
+
+Alarm: original example 3+ repeated *recognised alarm* beeps in 10 s, independent of fusion threshold. Current inclusive `[now-10000, now]`, unique exact timestamps. Controller watermark `lastConsumedAlarmBeepMs=-1`: filter newer timestamps, consume through latest qualifying beep, trigger check-in only while monitoring; reason `Repeated alarm sound detected`. Same beeps do not retrigger, but a continuous alarm can generate a new check-in; predictions for one physical beep may be counted multiple times; delayed beeps and process death are unresolved. Need validated physical onset/segmentation and bounded storage. Existing `decision` return may say CONTINUE_MONITORING despite alarm CHECK_IN; expose reason/actual action clearly rather than misrepresenting the fusion label. No smoke sensor claim.
+
+M5 routine: `h=(day-1)*24+hour` with Monday=1, Sunday=7; index 0..167. For history at current bin, calculate interpolated P99. Current gap is `min(minutesSinceMotion, minutesSincePhoneUse)`; threshold `max(P99, absoluteFloorMinutes)`; check-in only if gap strictly exceeds threshold, home context true and valid continuous coverage, enough history. Default requested min 100 samples/bin, floor 60 minutes, P99=0.99. These are implementation choices, not validated. Statuses INSUFFICIENT_HISTORY, CONTEXT_UNAVAILABLE, NORMAL_ACTIVITY, UNUSUAL_INACTIVITY. PDF example Tuesday 10:00 (bin 34), P99=95 min, gap=130 min, at home/unused/unmoved → check-in; away → no check-in. Unknown home, lost coverage, missing activity anchors or bad history must not imply safety or count as inactivity. No actual M5 learning, scheduling or persistence yet. Design fixed observation cadence, valid coverage intervals, sleep/time-zone handling, censoring, independent days vs correlated samples, bounded local history, contamination prevention and cold-start policy. Do not count 100 adjacent minute readings as 100 independent days or claim calibrated 1% false alarm probability. **Routine privacy is RESOLVED (decision 0005, approved 12 December 2026): personal routine history and every derived personal distribution stay on-device and are never transmitted.** The Part XIII privacy inventory ("Leaves the device? No") overrides the Part V M5 table's "synced to backend". Build no backend collection for it. An incident summary may state the reason for a check-in in words, never the histogram, distribution or threshold.
+
+## 6. Verified software evidence and test baseline
+
+The latest actual Gradle screenshot (10 Dec, 11:35 GST) establishes **89 passed, 0 failures, 0 skipped, 1.208 s reported duration**, 88 custom tests and one default example test. Earlier screenshot (11:12 GST) establishes 75 passed (74 custom), zero failed/skipped, 0.623 s. The newer screenshot includes timeout correction and optimisation. Raw stdout for the equivalence suite was supplied by Aanya.
+
+| Test class | Count at verified 89-test milestone |
+|---|---:|
+| EvidenceDecayTest | 7 |
+| FusionEngineTest | 8 |
+| DecisionEngineTest | 13 |
+| ArchitectureScenarioTest | 3 |
+| VerificationGateTest | 15 |
+| ResponseTimeCalibrationTest | 15 |
+| DetectionControllerTest | 13 |
+| DeadlineRegressionTest | 10 |
+| FusionEquivalenceTest | 4 |
+| ExampleUnitTest | 1 |
+
+Equivalence suite (0.447 s in report): 10,000 seeded random comparisons against original sorted reference (seed 20261210), 1,000 positive bounds (seed 42), 1,000 permutation checks (seed 123), 1 equal-value edge case = 12,001 generated cases inside four JUnit tests, NOT 12,001 separate tests. Tolerance `1e-6`; actual max absolute error `1.4210854715202004E-14` (~70.4 million times below tolerance). This tests numerical equivalence on synthetic bounded inputs, not model accuracy, all floating-point values, repeated timestamp ties or speedup.
+
+**MEASURED BASELINE, 12 December 2026** (read from JUnit XML, not from BUILD SUCCESSFUL):
+
+- At commit `115f03b`, before that day's changes: **117 tests, 0 failures, 0 errors, 0 skipped**, per-class times summing to 1.432 s. This confirmed alarm integration complete and retired the earlier "expected total 117" as measured fact.
+- After that day's changes: **143 tests, 0 failures, 0 errors, 0 skipped**, per-class times summing to 0.863 s. The 26 added tests are `RoutineModelCharacterisationTest` (16), `AlarmSegmentationCharacterisationTest` (5), `NegativeEvidenceCorrelationTest` (3) and 2 added to `DecisionEngineTest`. `:app:assembleDebug` also succeeds.
+- `@Test` methods counted in source match the XML in both runs, so no test is silently disabled.
+- Evidence archived outside `build/` under `~/Desktop/SOSwitch-Evidence/`, each run with a `PROVENANCE.txt` naming commit, command, toolchain and dirty-tree status.
+
+The three new suites are **characterisation** tests: they pin current behaviour, including behaviour known to be wrong, so that a deliberate redesign breaks them loudly. `RoutineModelCharacterisationTest` Part B is **expected to fail** once the M5 v2 contract lands; that failure is the signal the redesign took effect. Do not weaken those assertions to make them pass.
+
+Do not assume completion merely because Aanya said 'next'. Check the live repository and report fresh totals. Past bugs: duplicate Kotlin declarations/imports in FusionEngineTest; VerificationGateTest accidentally in src/main (JUnit unavailable), resolved by moving to src/test. Preserve the fixes.
+
+Use existing test classes; don't duplicate or delete them. Add tests for boundary conditions, invalid inputs, monotonic time, stale events, invariants and replay. Keep random seeds and reference implementation independent. Test real integration separately from synthetic cases; never present test pass rate as emergency detection accuracy. Archive actual XML/HTML/screenshot and commit hash for each major milestone; raw reports may be in `~/Desktop/SOSwitch-Evidence/` but copy completion was not verified.
+
+## 7. Next tasks (first handover session)
+
+Do not implement the whole roadmap at once. First inspect the repository, read both specifications, and run a fresh baseline. Give Aanya a concise audit: current branch and safe commit ID, uncommitted changes, files actually present, test totals/failures, architecture deviations, and blockers. Preserve any newer work. Establish whether RoutineModel is present and which alarm tests are complete. Do not report guesses as results.
+
+Then propose the smallest next change. If the code matches the snapshot and owner wants to continue current laptop-only work:
+
+1. **DONE 12 December 2026, differently from as written.** Alarm integration verified complete (13 + 15 tests passing). An exhaustive `RoutineModelTest` was deliberately **not** written: decision 0001 records that it would have locked in a data contract that cannot express what F5 asks for. Targeted characterisation tests were written instead, and the replacement is specified in `docs/specs/m5-routine-model-v2.md`. **Next step on M5 is Aanya's approval of that specification**, then implementation of the v2 contract, then the full suite against v2. Reproducing the PDF Tuesday example (bin 34, P99 95 min, gap 130 min) is already done and passing, from labelled synthetic history.
+2. Integrate prequalified inactivity into controller via verification gate only; design duplicate/rearm behavior for a single continuous inactivity episode, no active deadline extension, respect coverage/unknown context. Add integration tests, preserve reasons and avoid mixing inactivity override with duplicate routine LLR. Do not fabricate actual history. Document decisions before integrating.
+3. Wire personalised countdown config from existing calculator, test actual deadline derivation. Design and test event capture/processing, state persistence/recovery, serial event loop, coverage/incident separation and user responses. Keep external alerts disabled until safe test-mode integration. Work in small reviewed steps.
+4. Establish reproducible test evidence, decision records and a Git checkpoint with Aanya's approval. Do not commit as if tests ran if they did not. If actual phone available, prioritise Experiment 006 retrieval and E1/E3 infrastructure even before further core refinements.
+
+December's main gates are phone feasibility (E1) and push reliability (E3), not endlessly adding synthetic tests. Laptop-only mathematical work was advanced because phone was unavailable. Avoid gold-plating or speculative features. If owner wants a broader implementation batch, give explicit file plan/acceptance tests, finish one coherent milestone, stop for review rather than unbounded autonomous work.
+
+## 8. Remaining architecture roadmap
+
+### Physical sensing and intelligence
+
+Follow Parts IV–V and VIII; no ML has been trained or integrated as of documented snapshot.
+
+| Model | Target implementation |
+|---|---|
+| M1 | ~50 Hz accelerometer/gyro features on candidate six-second windows; gradient-boosted trees first, small 1D CNN only if justified. Distinguish device falls/ADL from human falls. |
+| M2 | Frozen YAMNet, only relevant sound classes, energy gate; confirm model format/license and preprocessing from official source. |
+| M3 | Train small logistic/MLP impact-sound head on 1024-d YAMNet embeddings; safe recorded impacts vs household noise. |
+| M4 | Lightweight frozen speech embedding + custom help-phrase classifier, openWakeWord-style; English first, Arabic only with measured reliability, distinguish high confidence explicit help vs weak evidence. |
+| M5 | Empirical hourly routine model (not ML), personal P99 + floor and home/coverage safeguards. |
+
+IMU reference: SVM `sqrt(ax^2+ay^2+az^2)`; gravity low-pass `g[n]=alpha*g[n-1]+(1-alpha)*a[n]`, `alpha=tau/(tau+dt)` (~0.98 at 50 Hz with tau 1 s). Use actual sensor timestamps/gap checks, not assumed constant sampling under sleep. Pre-impact min, peak, jerk `abs(delta SVM)/dt`, pre/post gravity angle with clamped cosine and zero-norm guard, post-impact stillness std. Candidate gate ~2.5g illustrative. No unsafe human fall simulations; use dummy/object drops, safe ADL and supervised consented protocols. Audio: 16 kHz mono, YAMNet-compatible 25 ms Hann/10 ms hop, 64 log-mel bands, 0.96 s patches; adaptive quiet-only RMS noise floor, spectral flux and coincidence ±1 s with IMU. Verify preprocessing against real model. Raw audio and raw IMU in bounded RAM in product, not uploaded. Record consented research samples only under approved separate protocol, with explicit retention/deletion.
+
+Calibration and data: read VII in full. Verify dataset access/license (SisFall, MobiAct, UP-Fall etc.; waist-worn vs phone domain shift). Group splits by person, audio by household/session, before augmentation; normalisation from training only; calibration separate; frozen held-out test touched once after parameter freeze, recorded git tag. Real held-out speakers not synthetic TTS voices. Save code commit, seed, data manifest hash, preprocessing/calibration params, model version and actual results. Platt scaling (or isotonic if sufficient data), reliability diagrams, Brier score and prior correction to LLR. Train/serve golden feature-vector parity. Don't claim model performance without data; no synthetic metrics presented as actual.
+
+### Android, backend, responder
+
+- Architecture modules: core-fusion (serial pure Kotlin), sensing-imu (HandlerThread), sensing-audio (dedicated capture and bounded model worker), checkin (voice/TTS + UI/notification), data (Room IO, 72 h rolling evidence log, snapshots and local routine stats), net (Firebase, WorkManager retry), protected app and responder app; backend TypeScript Functions, ML scripts, eval/replay, docs. Migrate incrementally after baseline rather than recreating repo.
+- Add foreground `microphone|health` types and correct current runtime permissions only as needed. Start mic foreground service from visible eligible screen. Reboot: truthful tap-to-resume, watchdog detects gap. Do not assume a wake lock defeats Doze. Measure service survival, sensor delivery, notification permissions and battery separately; show partial/offline state accurately.
+- Follow Parts X–XIII for exact incident/tier/claim behavior. Firebase Auth, household membership/role-scoped Firestore rules, high-priority user-visible FCM, server-owned escalation and server timestamps. Idempotent incident ID from stable device ID + local incident sequence; transaction create/merge (~120 s illustrative window) with dedup and one fan-out; durable retry; delivery/seen/claimed distinct; release/ETA → re-escalate; resolved outcome recorded; only announce a responder is coming after real claim. Watchdog heartbeat each 60 s, silent gap (~5 min illustrative), hysteresis/once-per-episode; offline and back-online status. Test auth/rules, concurrency, duplicate uploads, retries, offline/reboot with Firebase emulators/test accounts; no production billing, deployment, real pushes or phone calls without approval. Separate demo mode from real alerts.
+- UI strict DESIGN.md. Night Sky roles only, one main action, no decorative cards/pills/gradients/glows/stat panels; 18 sp body, 28 sp headline, 56 dp main buttons, 12 dp corners, system light/dark, 200% font scaling, accessible contrast, RTL Arabic. Signature switch, hold-to-help (2 s design spec), clear spoken check-in, responder names only when grounded. Font remains provisional system default. Diagnostics eventually Settings → Developer only. Temporary diagnostics are not a final user screen. Ask for sketches, test with older adults, use no fabricated people/status in live UI (design demo examples must be clearly demo).
+
+### Feasibility gates and evaluation (Parts XIV, XVII–XVIII)
+
+These are architecture TARGETS, not achieved results.
+
+| ID | Required experiment / target |
+|---|---|
+| E1 | 72 h service test across 3 brands, include reboot/battery saver; ≥99% heartbeat coverage after onboarding and watchdog notices gaps. Jan 15 checkpoint at least 2 supported brands; narrow supported devices if fails. |
+| E2 | 3×24 h battery/CPU measurements with/without audio gate; ≤8%/day total target. |
+| E3 | 50 high-priority user-visible FCM deliveries to test responder in Doze; median ≤5 s, P90 ≤15 s, zero lost. |
+| E5 | Help phrases 1–4 m and through door; ≥90% open-room at ≤3 m, ≤1 false accept/24 h household audio target; downgrade unreliable phrases to check-in. |
+| E6 | Real test-button/recorded alarm playback, 2/5/8 m, TV on/off, safe volume; ≥95% of 10 s alarm episodes at ≤5 m, no TV false positives in 24 h. |
+| E7 | M1 domain shift: false IMU impact evidence ≤5/day on ADL D1, dummy D2 ≥90% detected. |
+| E8 | Optional consenting-contact telephony fallback test, ≥95% connections target; no automatic EMS. |
+| E9 | 30 staged demo-mode scenarios, median onset-to-alert ≤Tc+20 s, all claimed or last tier. |
+
+E4/E4b removed with hardware. Preliminary experiments 001–006 are not E1/E2 completion. Formal validation: replay same event streams, compare single sensor, naive addition kappa=1, no gate, full system (no-gate offline only, never send real alerts). Report sensitivity with Wilson 95% intervals, false contact alerts per 30 days, false check-ins per day, monitoring uptime/gaps, median and P90 latency, burden and trade-offs; rule-of-three for zero-event uncertainty where appropriate. Don't infer medical effectiveness from staged events. Obtain informed consent, parental/mentor approval where required, anonymise participants, no dangerous trials, no fabricated user interviews/feedback. Follow feedback → change log.
+
+Roadmap from PDF: December 3–31 setup/phone feasibility, E1/E3, 2–3 brands, 6–10 interviews and consent draft; Jan 15 2027 checkpoint E1/E3; Jan 1–Feb 21 sensing/fusion/check-in; Jan 18–Feb 28 backend/responder; Feb 15 staged end-to-end claim checkpoint; March 1–April 4 household trials (5 households ×14 days aspirational, minimum 3 households in risk register); March 15 burden checkpoint; April 5–14 frozen test/ablations; April 28 internal finish; PDF says March 11 registration and May 5 submission. Verify current official rules/deadlines. Solo owner may revise schedule explicitly, not the evidence or safety criteria silently.
+
+## 9. How to work with Aanya and ChatGPT
+
+For every significant change:
+
+1. Read relevant architecture section and current code/tests. State the problem, acceptance criteria and the smallest proposed change. Clearly label your assumptions/deviations. Ask before consequential design/scope/privacy/cost/deployment changes, not every routine code edit.
+2. Implement idiomatic, understandable Kotlin or other planned language in existing files; small commits, no unnecessary libraries, no unrelated formatting rewrites. Preserve behavior and tests. Explain formulas, units, boundary conditions, numerical choices and trade-offs in plain language; don't drown code with decorative comments.
+3. Run the relevant tests and full regression suite; capture actual results, duration and failures. For experiments use reproducible seeds, procedures and raw logs; distinguish synthetic, simulation, real device and participant evidence. If hardware/data/network unavailable, report exactly what could not be verified. Never manufacture successful results.
+4. Provide a compact handoff after each completed milestone for ChatGPT independent review. Include changed paths, diff/commit ID, architecture references, choices, actual results and exact commands, bugs/fixes, outstanding limitations and next priority. Do not start another major feature without agreement. Push only when approved; tell Aanya whether local changes are committed/pushed. GitHub is shared source of truth after push; don't assume ChatGPT sees local edits or has connector access.
+5. Maintain an additive engineering decision record in **`docs/decisions/`**, which now exists with an index in its `README.md` and records 0001-0006 (M5 contract, negative-evidence asymmetry, threshold unification, canonical DESIGN.md, routine privacy, alarm segmentation). Specifications live in `docs/specs/`, audits in `docs/audit/`, and reproducible simulation studies in `eval/`. Append; never rewrite a record. Each carries date, alternatives, rationale, tests, risks and approval status. Aanya maintains her separate working log; do not replace/rewrite it. Provide append-only notes with enough detail for her log, especially math derivations, experiment tables, and evidence paths. No invented personal reflections; explain what was AI-assisted vs owner-performed. For figures, give concise data tables/formulas, units and measured/synthetic labels; Aanya will produce charts herself unless requested.
+
+### Milestone report template (use this in your replies)
+
+```text
+Date / milestone:
+Architecture sections and requirements:
+Current baseline (branch/commit, test count):
+Files changed and why:
+Math/engineering changes (formula, units, invariants, complexity):
+Actual commands and results (passed/failed/skipped, duration, raw evidence):
+Bugs discovered / root cause / fix:
+Provisional assumptions or architecture deviations:
+Safety, privacy and untested cases:
+What Aanya should review or test herself:
+Git status (local/committed/pushed; no secrets):
+Next smallest task / remaining blockers:
+```
+
+**First action:** read the two supplied specification files, inspect live repository and run the baseline tests. Report the audit and next proposed implementation. Do not restart SOSwitch, implement a separate design, invent a completed feature, or begin by training a model before confirming existing work. Keep the original architecture and the feasibility gates central throughout the project.
