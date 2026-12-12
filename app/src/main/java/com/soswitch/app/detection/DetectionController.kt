@@ -11,11 +11,10 @@ data class DetectionResult(
 
 class DetectionController(
 
-    private val decisionConfig: DecisionConfig =
-        DecisionConfig(
-            observationThreshold = 2.0,
-            checkInThreshold = 2.5
-        ),
+    // Uses the shared DecisionConfig defaults deliberately. Restating the numbers
+    // here is how the standalone and integrated thresholds drifted apart before
+    // 12 December 2026 (docs/decisions/0003). One source, overridable per instance.
+    private val decisionConfig: DecisionConfig = DecisionConfig(),
 
     private val verificationConfig: VerificationConfig =
         VerificationConfig()
