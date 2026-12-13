@@ -2,6 +2,11 @@
 
 - **Written:** 12 December 2026, **before any data was collected.**
 - **Status:** PREPARED, NOT RUN. Do not start either arm without following §6.
+- **Amended:** 13 December 2026, **Amendment A (§2a)**, approved by Aanya, **still before
+  any 007 or 008 data existed.** It adds service survival time as a declared outcome.
+  It was motivated by diagnostic sessions (`docs/experiments/diagnostics-2026-12.md`),
+  not by any result from this experiment. Original wording that the amendment changes is
+  kept, struck through, so the change is visible.
 - **Supersedes:** nothing. Experiment 006 stays as recorded, inconclusive.
 - **This is preliminary feasibility testing for E1. It is NOT the formal 72-hour E1
   experiment,** and nothing from it may be reported as an E1 result.
@@ -35,7 +40,7 @@ These are fixed now so they cannot be chosen afterwards to flatter the result.
 | **Completeness denominator** | **31 heartbeats** = 1 at start + 30 at 60 s intervals |
 | **Primary outcome** | share of elapsed time in deep sleep (`sleep_ms / elapsed_ms`) |
 | **Secondary outcomes** | heartbeat completeness against the 31 denominator; median, P95 and maximum heartbeat interval; heartbeat scheduling delay; accelerometer callbacks per elapsed and per awake second; largest sensor inter-sample gap; battery percentage change |
-| **Validity conditions** | screen off, off power, lock held for every heartbeat in 008 and for none in 007, no reboot, no premature termination |
+| **Validity conditions** | ~~screen off, off power, lock held for every heartbeat in 008 and for none in 007, no reboot, no premature termination~~ **Amended (A):** screen off, off power, lock held for every heartbeat in 008 and for none in 007, no reboot, and **no termination other than a system kill or the operator's planned Stop.** A system kill is an OUTCOME (§2a), not an invalidation |
 | **Analysis command** | `python3 -I tools/analyse_heartbeats.py <dir> --planned-minutes 30` |
 
 **The denominator is the point.** Experiment 006 reported "6 of 6 heartbeats, 100%" only
@@ -43,9 +48,71 @@ because the denominator was taken from the span it happened to record. Against t
 31 it was **6/31 = 19.4%**, and it recorded 300 s of 1800 s = 16.7%. The analysis script
 now requires the planned figure and reports both.
 
+## 2a. Amendment A — service survival time (13 December 2026)
+
+**Why.** Experiment 006 and `cd2206c2` were killed by the system at about 5.1 minutes, and
+diagnostic `diag-001` was killed 13.8 minutes in, 5.05 minutes after its screen went off
+for the last time, **while unplugged**. In `diag-002c`, which stayed **on USB** with the
+screen off for 13.7 minutes, no kill occurred. The declared condition of 007 and 008,
+**unplugged and locked**, is exactly the condition under which a kill was seen. Under the
+original §2, a kill would have counted as "premature termination" and invalidated the
+arm, discarding the most important thing the run could show. A kill is now measured.
+
+**Declared outcome: service survival time.**
+
+| Quantity | Declared definition |
+|---|---|
+| **Start** | the `session_start` event in the transitions log (UTC) |
+| **Termination record** | the first `ApplicationExitInfo` record whose timestamp is at or after the session's last heartbeat row and **no more than 120 s** after it (two heartbeat intervals). The dump is taken with `adb shell dumpsys activity exit-info com.soswitch.app` and saved whole |
+| **Time base** | `exit-info` prints device-local time with no zone; it is converted with the device's UTC offset, **+4 (GST)**, recorded in the deviation log |
+| **Survival time** | termination record time minus Start, in minutes |
+| **Status categories** | **KILLED BY SYSTEM** (`reason=13`): survival is an observed event. **STOPPED** (a `session_stop` in the transitions log, i.e. the operator's Stop): survival is **right-censored**, reported as "at least" the stop time. **OTHER TERMINATION** (force stop, crash, any other reason): a protocol deviation, reported with its reason. **UNKNOWN** (no record inside the window, and no `session_stop`): survival is at least the recorded span, and the cause is reported as unknown, never assumed |
+| **Also reported** | time from the **last screen-off** and from the **last unplug** to termination, because the diagnostics associate kills with those events. These are descriptive and test nothing |
+
+**Consequence for the primary outcome.** If the arms survive for different lengths of
+time, their whole-session sleep fractions cover different windows and must not be
+compared as if they were alike. So, declared now:
+
+1. Each arm's `sleep_ms / elapsed_ms` is reported **over its own recorded span**, with
+   that span stated beside it.
+2. **The comparison between arms is made over the common window**, from Start to the
+   shorter arm's last heartbeat, using each arm's last row at or before that point
+   (`--window-minutes`). **The window is aligned on NOMINAL heartbeat time,
+   `(heartbeat − 1) × 60 s`, not on measured `elapsed_ms`.** This was corrected while
+   validating the analyser, still before any 007/008 data: real heartbeats run a few
+   milliseconds late (300 060 ms for the 5-minute beat), so a window cut on measured time
+   drops its own boundary row, and a window equal to the shorter arm's measured span
+   would exclude that arm's last heartbeat. `W` is the shorter arm's **nominal span**,
+   which the analyser prints. A difference in that window is the only between-arm sleep
+   comparison that may be made.
+3. If either arm survives less than **5 minutes**, the comparison window is too short to
+   say anything about deep sleep under the lock, and the pair is reported as
+   **survival-only**.
+
+**Order of reporting.** Survival first, because a process that has been killed is
+neither asleep nor awake: it is not monitoring at all. Then the windowed sleep comparison.
+
+**What survival does and does not show.** With one pair, survival is descriptive. A
+kill in both arms at a similar time would suggest that the wake lock does not influence
+the kill, which is what 006 already hints at, but **it would not be shown.** A kill in
+one arm only would be **one observation**, not an effect of the lock. Nothing here is an
+E1 result; E1 asks for 72 hours.
+
+**Analysis command, amended:**
+
+```bash
+python3 -I tools/analyse_heartbeats.py <dir> --planned-minutes 30 --exit-info <dir>/exit-info.txt
+python3 -I tools/analyse_heartbeats.py <dir> --planned-minutes 30 --window-minutes <W>
+```
+
+where `W` is the shorter arm's **nominal span** in minutes, printed by the first command.
+
 ## 3. What the instrumentation records
 
-Schema version 3, written by every session from this build onward. Historical files are
+~~Schema version 3, written by every session from this build onward.~~ **Schema version 4**
+(13 December 2026): identical to version 3 except that the sensor request is split into
+`requested_delay_mode` (the `SENSOR_DELAY_GAME` constant, 1) and `requested_delay_us`
+(its documented period, 20000). Version 3 stored the constant under the `_us` name. Historical files are
 untouched and still readable; see `tools/analyse_heartbeats.py`.
 
 | Group | Fields |
@@ -134,8 +201,11 @@ verification and check the termination reason:
 adb shell dumpsys activity exit-info com.soswitch.app
 ```
 
-That last command is **also outstanding for Experiment 006**, whose termination reason is
-still unknown.
+~~That last command is **also outstanding for Experiment 006**, whose termination reason is
+still unknown.~~ Resolved 12 December 2026: 006 was killed by the system at 5.1 minutes.
+**Save the whole `exit-info` dump into the arm's evidence folder as `exit-info.txt`**,
+immediately after retrieval and before anything else is started, because Android keeps
+a limited history and a later session can push the record out.
 
 ## 8. Analysis
 
@@ -181,6 +251,10 @@ the protocol deviations listed.
 | Any notification, call or alarm | | |
 | Termination: planned, or reason | | |
 | `exit-info` result | | |
+| Device UTC offset (`adb shell date +%z`) | | |
+| Survival status (A): killed / stopped / other / unknown | | |
+| Survival time, minutes | | |
+| Last screen-off and last unplug, elapsed | | |
 | Session UUID | | |
 | SHA-256 verified on retrieval? | | |
 | Other deviations | | |

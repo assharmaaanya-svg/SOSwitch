@@ -4,6 +4,13 @@ Analyse SOSwitch heartbeat CSVs retrieved from a device.
 
 Usage:  python3 -I tools/analyse_heartbeats.py <directory-of-csvs>
                 [--tz-offset 4] [--planned-minutes 30]
+                [--exit-info FILE] [--window-minutes W]
+
+--exit-info reads a saved `adb shell dumpsys activity exit-info com.soswitch.app` dump
+and reports SERVICE SURVIVAL TIME for each session, as declared in Amendment A of
+docs/experiments/repeat-protocol-007-008.md. --window-minutes reports each session's
+sleep fraction at its last heartbeat inside the first W minutes, so that two arms
+that survived for different lengths of time are compared over the same window.
 
 --planned-minutes declares the PLANNED duration, which is protocol metadata and is not
 in the file. It fixes the denominator for completeness BEFORE the data is seen, which is
@@ -48,7 +55,7 @@ This script reports measurements. It draws no conclusion about emergency detecti
 and heartbeat coverage is NOT evidence of sensing coverage: a delivered heartbeat says
 the handler ran, not that anything was observed.
 """
-import csv, datetime as dt, glob, os, sys
+import csv, datetime as dt, glob, os, re, sys
 
 HB_NOMINAL_S = 60.0
 
@@ -90,7 +97,114 @@ def wall(ts):
     return dt.datetime.fromisoformat(ts.replace("Z", "+00:00"))
 
 
-def describe(path, tz, warnings, planned_minutes=None):
+# Amendment A, 13 December 2026. A termination record belongs to a session only if it
+# falls at or after the session's last heartbeat row and within two heartbeat intervals
+# of it: the next heartbeat was due within 60 s, so a process still alive would have
+# written it. Declared in the protocol before any 007/008 data existed.
+MATCH_WINDOW_S = 120.0
+
+
+def load_exit_info(path, tz):
+    """
+    Parse a saved exit-info dump into records, oldest first. exit-info prints DEVICE-LOCAL
+    time with no zone, so it is shifted by the declared UTC offset; a wrong offset would
+    move every survival time by whole hours, which is why the protocol records it.
+    """
+    records, cur = [], None
+    ts_re = re.compile(r"timestamp=(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+) pid=(\d+)")
+    rs_re = re.compile(r"reason=(\d+) \(([^)]*)\)(?: subreason=(\d+))?")
+    im_re = re.compile(r"importance=(\d+)")
+    for line in open(path, encoding="utf-8", errors="replace"):
+        m = ts_re.search(line)
+        if m:
+            local = dt.datetime.strptime(m.group(1), "%Y-%m-%d %H:%M:%S.%f")
+            utc = (local - dt.timedelta(hours=tz)).replace(tzinfo=dt.timezone.utc)
+            cur = {"utc": utc, "local": m.group(1), "pid": int(m.group(2)),
+                   "reason": None, "reason_text": "", "subreason": None, "importance": None}
+            records.append(cur)
+            continue
+        if cur is None:
+            continue
+        m = rs_re.search(line)
+        if m and cur["reason"] is None:
+            cur["reason"] = int(m.group(1))
+            cur["reason_text"] = m.group(2)
+            cur["subreason"] = int(m.group(3)) if m.group(3) else None
+        m = im_re.search(line)
+        if m and cur["importance"] is None:
+            cur["importance"] = int(m.group(1))
+    return sorted(records, key=lambda r: r["utc"])
+
+
+def load_transitions(heartbeat_path):
+    """The companion transitions log of a generation-3+ session, or None."""
+    name = os.path.basename(heartbeat_path)
+    if not name.startswith("heartbeat-"):
+        return None
+    tpath = os.path.join(os.path.dirname(heartbeat_path),
+                         "transitions-" + name[len("heartbeat-"):])
+    if not os.path.exists(tpath):
+        return None
+    with open(tpath, newline="") as fh:
+        return [dict(r) for r in csv.DictReader(fh)]
+
+
+def report_survival(name, rows, ts_col, transitions, exits, warnings):
+    """Service survival time, Amendment A. Reports what is known and nothing more."""
+    start = wall(rows[0][ts_col])
+    if transitions:
+        starts = [t for t in transitions if t["transition"] == "session_start"]
+        if starts:
+            start = wall(starts[0]["wall_timestamp"])
+    last = wall(rows[-1][ts_col])
+    span_min = (last - start).total_seconds() / 60.0
+
+    stopped = transitions is not None and any(
+        t["transition"] == "session_stop" for t in transitions)
+    match = next((r for r in exits
+                  if last <= r["utc"] <= last + dt.timedelta(seconds=MATCH_WINDOW_S)), None)
+
+    def since(kind, value):
+        if not transitions:
+            return None
+        ev = [t for t in transitions if t["transition"] == kind and t["value"] == value]
+        return wall(ev[-1]["wall_timestamp"]) if ev else None
+
+    if stopped:
+        stop = [t for t in transitions if t["transition"] == "session_stop"][-1]
+        at = (wall(stop["wall_timestamp"]) - start).total_seconds() / 60.0
+        print(f"    SURVIVAL: STOPPED (session_stop logged) -- right-censored, "
+              f"survived AT LEAST {at:.2f} min")
+        return
+    if match is None:
+        why = ("no transitions log, so a planned Stop cannot be told apart"
+               if transitions is None else "no session_stop and no termination record")
+        print(f"    SURVIVAL: UNKNOWN -- {why} within {MATCH_WINDOW_S:.0f} s of the last "
+              f"row; survived AT LEAST {span_min:.2f} min (the recorded span)")
+        return
+
+    surv = (match["utc"] - start).total_seconds() / 60.0
+    if match["reason"] == 13:
+        status = "KILLED BY SYSTEM"
+    else:
+        status = "OTHER TERMINATION"
+        warnings.append(f"{name}: terminated by reason={match['reason']} "
+                        f"({match['reason_text']}) -- a protocol deviation under Amendment A, "
+                        f"not a measured survival time")
+    print(f"    SURVIVAL: {status} at {surv:.2f} min | exit {match['local']} local, "
+          f"pid {match['pid']}, reason={match['reason']} ({match['reason_text']}), "
+          f"subreason={match['subreason']}, importance={match['importance']}")
+    print(f"              {(match['utc'] - last).total_seconds():.1f} s after the last "
+          f"heartbeat row")
+    for kind, value, label in (("screen", "0", "last screen-off"),
+                               ("power", "0", "last unplug")):
+        t = since(kind, value)
+        if t is not None and t <= match["utc"]:
+            print(f"              {(match['utc'] - t).total_seconds() / 60.0:.2f} min after "
+                  f"the {label} (descriptive only)")
+
+
+def describe(path, tz, warnings, planned_minutes=None, exits=None, window_minutes=None):
     rows, gen, fields = load(path)
     name = os.path.basename(path)
     if "transition" in fields:
@@ -119,6 +233,8 @@ def describe(path, tz, warnings, planned_minutes=None):
 
     if len(rows) < 2:
         print("    single row: nothing to measure between heartbeats")
+        if exits is not None:
+            report_survival(name, rows, ts_col, load_transitions(path), exits, warnings)
         return
 
     gaps = []
@@ -146,6 +262,8 @@ def describe(path, tz, warnings, planned_minutes=None):
         print()
 
     nominal = 1 + int(span // HB_NOMINAL_S)
+    print(f"    nominal span {(last['heartbeat'] - 1):g} min (heartbeat {last['heartbeat']}"
+          f" - 1, x 60 s) -- the value to pass as --window-minutes if this is the shorter arm")
     print(f"    heartbeats {len(rows)}/{nominal} within the RECORDED span"
           f" = {100.0 * len(rows) / nominal:.1f}%"
           f" | longest gap {max(gaps):.3f} s"
@@ -244,6 +362,28 @@ def describe(path, tz, warnings, planned_minutes=None):
                                 f"(monotonic since-boot fell "
                                 f"{boots[i - 1]} -> {boots[i]})")
 
+    # The window is aligned on NOMINAL heartbeat time, (heartbeat - 1) x 60 s, not on the
+    # measured elapsed_ms. Real heartbeats run milliseconds late (300060 ms for the
+    # 5-minute beat), so a window cut on measured time drops its own boundary row, and a
+    # window set to the shorter arm's span would exclude that arm's last heartbeat.
+    if window_minutes is not None and gen >= 2:
+        limit_s = window_minutes * 60.0
+        inside = [r for r in rows if r["elapsed_ms"] is not None
+                  and (r["heartbeat"] - 1) * HB_NOMINAL_S <= limit_s + 1e-9]
+        if inside:
+            w = inside[-1]
+            print(f"    WINDOW {window_minutes:g} min (nominal): heartbeat {w['heartbeat']}, "
+                  f"measured {w['elapsed_ms'] / 60000.0:.3f} min | "
+                  f"sleep {w['sleep_ms']} of {w['elapsed_ms']} ms = "
+                  f"{100.0 * w['sleep_ms'] / w['elapsed_ms']:.2f}% asleep")
+            if (w["heartbeat"] - 1) * HB_NOMINAL_S < limit_s:
+                warnings.append(f"{name}: does not reach the {window_minutes:g}-min comparison "
+                                f"window -- its windowed figure covers only "
+                                f"{(w['heartbeat'] - 1):g} nominal min")
+
+    if exits is not None:
+        report_survival(name, rows, ts_col, load_transitions(path), exits, warnings)
+
 
 def pct(sorted_values, p):
     """Linear-interpolated percentile, the same convention the Kotlin side uses."""
@@ -259,13 +399,21 @@ def pct(sorted_values, p):
 
 
 def main():
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    tz = 4
-    if "--tz-offset" in sys.argv:
-        tz = int(sys.argv[sys.argv.index("--tz-offset") + 1])
-    planned = None
-    if "--planned-minutes" in sys.argv:
-        planned = float(sys.argv[sys.argv.index("--planned-minutes") + 1])
+    # Every option takes one value. Values are skipped explicitly, so that an option's
+    # value can never be mistaken for the data directory whatever the order.
+    opts, args, argv = {}, [], sys.argv[1:]
+    i = 0
+    while i < len(argv):
+        if argv[i].startswith("--"):
+            opts[argv[i]] = argv[i + 1] if i + 1 < len(argv) else None
+            i += 2
+        else:
+            args.append(argv[i])
+            i += 1
+    tz = int(opts.get("--tz-offset", 4))
+    planned = float(opts["--planned-minutes"]) if "--planned-minutes" in opts else None
+    window = float(opts["--window-minutes"]) if "--window-minutes" in opts else None
+    exits = load_exit_info(opts["--exit-info"], tz) if "--exit-info" in opts else None
     if not args:
         print(__doc__)
         return 1
@@ -275,11 +423,15 @@ def main():
         return 1
     print(f"SOSwitch heartbeat analysis — {len(paths)} file(s) in {args[0]}")
     warnings = []
+    if exits is not None:
+        print(f"Termination records read: {len(exits)} from {opts['--exit-info']} "
+              f"(device time converted at UTC{tz:+d}; match window {MATCH_WINDOW_S:.0f} s).")
     if planned:
         print(f"Planned duration declared as {planned:g} minutes "
               f"(the completeness denominator, fixed before the data was read).")
     for p in paths:
-        describe(p, tz, warnings, planned_minutes=planned)
+        describe(p, tz, warnings, planned_minutes=planned, exits=exits,
+                 window_minutes=window)
     print("\n" + "=" * 78)
     if warnings:
         print("WARNINGS — read these before quoting any figure")
