@@ -16,3 +16,7 @@ local.properties
 
 # Local IDE settings
 .idea/
+
+# Python bytecode (e.g. from py_compile checks of tools/ and eval/)
+__pycache__/
+*.pyc
