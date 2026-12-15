@@ -20,3 +20,17 @@ local.properties
 # Python bytecode (e.g. from py_compile checks of tools/ and eval/)
 __pycache__/
 *.pyc
+
+# Backend (Firebase). Dependencies and build output are reproducible from
+# backend/functions/package-lock.json and are never committed.
+backend/functions/node_modules/
+backend/functions/lib/
+backend/**/*-debug.log
+backend/**/.runtimeconfig.json
+backend/**/*.local
+# Credentials must never enter Git: service-account keys, Firebase client configs for
+# a real project, and E3 harness configuration live outside the repository.
+**/service-account*.json
+**/*-adminsdk-*.json
+**/google-services.json
+backend/e3/config.local.json

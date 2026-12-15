@@ -1,0 +1,84 @@
+rules_version = '2';
+
+// SOSwitch Firestore rules (architecture XII.2, XIII.3; decision 0012).
+//
+// The model is deliberately simple: clients may READ what their role allows and may
+// WRITE NOTHING. Every change goes through a Cloud Function, which checks the caller's
+// membership and role itself. This closes, by construction, the ways a client could
+// fabricate state: granting itself admin, writing an incident state, filing a receipt
+// for someone else, or impersonating a device.
+//
+// Anything not matched below is denied, including collection-group queries.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+    function memberPath(hid) {
+      return /databases/$(database)/documents/households/$(hid)/members/$(request.auth.uid);
+    }
+    function isMember(hid) {
+      return signedIn() && exists(memberPath(hid));
+    }
+    function hasRole(hid, roles) {
+      return isMember(hid) && get(memberPath(hid)).data.role in roles;
+    }
+
+    // Which households I belong to. Mine only.
+    match /users/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /households/{hid} {
+      allow get: if isMember(hid);
+
+      match /members/{uid} {
+        allow read: if isMember(hid);
+        // Push tokens: server only.
+        match /server/{doc} {
+          allow read, write: if false;
+        }
+      }
+
+      match /devices/{did} {
+        allow read: if isMember(hid);
+        match /coverage/{eventId} {
+          allow read: if isMember(hid);
+        }
+      }
+
+      match /incidents/{iid} {
+        allow read: if isMember(hid);
+        match /deliveries/{uid} {
+          allow read: if isMember(hid);
+        }
+        match /timeline/{eventId} {
+          allow read: if isMember(hid);
+        }
+      }
+
+      // Who did what, including every read of the private profile.
+      match /audit/{entryId} {
+        allow read: if hasRole(hid, ['protected', 'admin']);
+      }
+
+      match /e3Trials/{trialId} {
+        allow read: if hasRole(hid, ['protected', 'admin']);
+      }
+
+      // private/profile: never read directly. readProfile checks for an open incident
+      // and logs the read. incidentKeys: server idempotency records.
+      match /private/{doc} {
+        allow read, write: if false;
+      }
+      match /incidentKeys/{key} {
+        allow read, write: if false;
+      }
+    }
+
+    match /invites/{key} {
+      allow read, write: if false;
+    }
+  }
+}
