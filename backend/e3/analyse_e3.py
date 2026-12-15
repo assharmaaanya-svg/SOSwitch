@@ -27,6 +27,14 @@ substituted for L.
 A trial with no receipt is LOST. Lost trials are not dropped from the percentiles: they
 enter as +infinity, so the median and P90 are over EVERY send, and losses can only make
 them worse. A percentile that falls on a lost trial is reported as "not reached".
+
+The target check uses the drift-safe bound of section 4 of the protocol,
+(L + (rs + rp) H / (1 - rp)) / (1 - rs), with rs and rp the largest clock rate errors
+allowed for the server and the phone (100 ppm each unless --drift-ppm says otherwise).
+When the hold time is unknown or impossible, the bound falls back to U / (1 - rs), which
+needs no hold time at all. A trial index missing from the file counts as not received.
+
+    --drift-ppm N   largest clock rate error for each clock, in parts per million
 """
 import json
 import math
@@ -36,6 +44,7 @@ TARGET_MEDIAN_MS = 5000
 TARGET_P90_MS = 15000
 TARGET_LOST = 0
 INF = math.inf
+DEFAULT_DRIFT_PPM = 100
 
 
 def percentile(values, p):
@@ -71,7 +80,20 @@ def zero_event_upper(n, alpha=0.05):
     return 1 - alpha ** (1 / n) if n else None
 
 
-def classify(t):
+def bound(u, h, rs, rp):
+    """The drift-safe upper bound on delivery latency for one received trial. With a usable
+    hold time it is (L + (rs + rp) H / (1 - rp)) / (1 - rs). Without one it is U / (1 - rs),
+    which holds because the hold time and the upload transit are never negative."""
+    if h is None:
+        return u / (1 - rs)
+    return ((u - h) + (rs + rp) * h / (1 - rp)) / (1 - rs)
+
+
+def _num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def classify(t, rs=DEFAULT_DRIFT_PPM * 1e-6, rp=DEFAULT_DRIFT_PPM * 1e-6):
     fcm = t.get("fcm") or {}
     r = t.get("receipt")
     if fcm.get("transportError"):
@@ -82,17 +104,46 @@ def classify(t):
         status = "lost"
     else:
         status = "received"
-    out = {"trialId": t.get("trialId"), "index": t.get("index"), "status": status}
+    out = {"trialId": t.get("trialId"), "index": t.get("index"), "status": status, "flag": None}
     if r is not None:
-        u = r["serverReceivedAtMs"] - t["dispatchedAtMs"]
-        h = r["uploadElapsedMs"] - r["receivedElapsedMs"]
-        out.update(U=u, H=h, L=u - h, posted=r.get("notificationPosted"),
+        sr, dp = r.get("serverReceivedAtMs"), t.get("dispatchedAtMs")
+        if not (_num(sr) and _num(dp)) or sr < dp:
+            # a receipt whose server times are missing or run backwards cannot be bounded, so
+            # it counts as not reaching any target rather than being dropped
+            out.update(U=None, H=None, L=None, Lb=INF, flag="server_times_invalid", posted=r.get("notificationPosted"),
+                       postDelay=None, deviceIdle=r.get("deviceIdle"), powerSave=r.get("powerSave"),
+                       receivedWallMs=r.get("receivedWallMs"))
+            out["fcmReturnMs"] = None
+            out["duplicates"] = t.get("duplicateReceipts", 0)
+            return out
+        u = sr - dp
+        up, rc = r.get("uploadElapsedMs"), r.get("receivedElapsedMs")
+        h = up - rc if _num(up) and _num(rc) else None
+        flag = None
+        if h is None:
+            flag = "hold_unknown:" + str(r.get("holdUnknown") or "missing")
+        elif h < 0 or h > u:
+            flag = "hold_impossible"
+        hb = h if flag is None else None
+        lat = u - hb if hb is not None else u
+        out.update(U=u, H=h, L=lat, Lraw=(u - h) if h is not None else None, Lb=bound(u, hb, rs, rp), flag=flag,
+                   posted=r.get("notificationPosted"),
                    postDelay=None if r.get("postedElapsedMs") is None else r["postedElapsedMs"] - r["receivedElapsedMs"],
                    deviceIdle=r.get("deviceIdle"), powerSave=r.get("powerSave"),
                    receivedWallMs=r.get("receivedWallMs"))
     out["fcmReturnMs"] = (fcm.get("returnedAtMs") - t["dispatchedAtMs"]) if fcm.get("returnedAtMs") else None
     out["duplicates"] = t.get("duplicateReceipts", 0)
     return out
+
+
+def missing_indices(trials):
+    """Indices 1..max that have no trial record. The driver writes every trial before sending
+    it, so a gap means a record was lost and that send has to count against the targets."""
+    seen = [t.get("index") for t in trials if isinstance(t.get("index"), int)]
+    if not seen:
+        return []
+    have = set(seen)
+    return [i for i in range(1, max(seen) + 1) if i not in have]
 
 
 def offset_from(samples):
@@ -112,27 +163,36 @@ def fmt(ms):
     return f"{ms / 1000:.3f} s"
 
 
-def analyse(doc, timesync=None):
+def analyse(doc, timesync=None, drift_ppm=DEFAULT_DRIFT_PPM):
     trials = doc["trials"]
-    rows = [classify(t) for t in trials]
+    rs = rp = drift_ppm * 1e-6
+    rows = [classify(t, rs, rp) for t in trials]
+    for i in missing_indices(trials):
+        rows.append({"trialId": None, "index": i, "status": "missing_record", "flag": None, "duplicates": 0})
     n = len(rows)
-    counts = {s: sum(1 for r in rows if r["status"] == s) for s in ("received", "lost", "fcm_refused", "transport_error")}
+    counts = {s: sum(1 for r in rows if r["status"] == s)
+              for s in ("received", "lost", "fcm_refused", "transport_error", "missing_record")}
     not_received = n - counts["received"]
-    l_all = [r["L"] if r["status"] == "received" else INF for r in rows]
-    l_recv = [r["L"] for r in rows if r["status"] == "received"]
+    l_all = [r["L"] if r["status"] == "received" and r["L"] is not None else INF for r in rows]
+    l_recv = [r["L"] for r in rows if r["status"] == "received" and r["L"] is not None]
+    lb_all = [r["Lb"] if r["status"] == "received" else INF for r in rows]
     res = {
         "n": n, "counts": counts, "notReceived": not_received,
         "median_all": percentile(l_all, 0.5), "p90_all": percentile(l_all, 0.9),
         "median_received": percentile(l_recv, 0.5), "p90_received": percentile(l_recv, 0.9),
         "max_received": max(l_recv) if l_recv else None,
-        "negativeL": sum(1 for v in l_recv if v < 0),
+        "median_bound": percentile(lb_all, 0.5), "p90_bound": percentile(lb_all, 0.9),
+        "drift_ppm": drift_ppm,
+        "negativeL": sum(1 for r in rows if r.get("flag") == "hold_impossible"),
+        "flagged": [r for r in rows if r.get("flag")],
+        "missing": [r["index"] for r in rows if r["status"] == "missing_record"],
         "rows": rows,
     }
     res["loss_wilson"] = wilson(not_received, n)
     res["loss_zero_upper"] = zero_event_upper(n) if not_received == 0 else None
     res["meets"] = {
-        "median": res["median_all"] is not None and res["median_all"] <= TARGET_MEDIAN_MS,
-        "p90": res["p90_all"] is not None and res["p90_all"] <= TARGET_P90_MS,
+        "median": res["median_bound"] is not None and res["median_bound"] <= TARGET_MEDIAN_MS,
+        "p90": res["p90_bound"] is not None and res["p90_bound"] <= TARGET_P90_MS,
         "lost": not_received <= TARGET_LOST,
     }
     if timesync:
@@ -150,20 +210,28 @@ def report(doc, res):
         p("*** DRY RUN: nothing was sent to a phone. These numbers measure NOTHING about delivery. ***\n")
     p(f"E3 run {doc.get('runId')}  project={doc.get('project')}  transport={doc.get('transport')}")
     p(f"sends {res['n']} (target 50)  received {res['counts']['received']}  lost {res['counts']['lost']}  "
-      f"FCM refused {res['counts']['fcm_refused']}  transport errors {res['counts']['transport_error']}")
+      f"FCM refused {res['counts']['fcm_refused']}  transport errors {res['counts']['transport_error']}  "
+      f"missing records {res['counts']['missing_record']}")
     p("")
     p("PRIMARY  L = (server receipt - server dispatch) - phone hold;  an UPPER BOUND on delivery latency")
     p(f"  over ALL sends, lost = +inf:   median {fmt(res['median_all'])}   P90 {fmt(res['p90_all'])}")
     p(f"  over received only:          median {fmt(res['median_received'])}   P90 {fmt(res['p90_received'])}   max {fmt(res['max_received'])}")
+    p(f"  drift-safe bound, all sends ({res['drift_ppm']} ppm per clock): median {fmt(res['median_bound'])}   P90 {fmt(res['p90_bound'])}")
     if res["negativeL"]:
-        p(f"  WARNING: {res['negativeL']} trial(s) with L < 0, which is impossible: check the receipt fields.")
+        p(f"  WARNING: {res['negativeL']} trial(s) with L < 0 or a hold longer than U, which is impossible:"
+          " check the receipt fields. Those trials use U instead.")
+    for r in res["flagged"]:
+        if r["flag"] != "hold_impossible":
+            p(f"  NOTE: trial {r['index']} {r['flag']}; its bound uses U without the hold time")
+    if res["missing"]:
+        p(f"  WARNING: trial records missing for index {res['missing']}; they count as not received.")
     lo, hi = res["loss_wilson"]
     p("")
     p(f"NOT RECEIVED {res['notReceived']}/{res['n']}   Wilson 95% for the loss rate: [{lo:.3f}, {hi:.3f}]")
     if res["loss_zero_upper"] is not None:
         p(f"  zero lost: the loss rate is still only bounded by {res['loss_zero_upper']:.3f} (exact 95%; rule of three {3 / res['n']:.3f})")
     p("")
-    p("AGAINST THE TARGETS (all sends; meeting them with an upper bound means the true latency meets them too)")
+    p("AGAINST THE TARGETS (drift-safe bound over all sends; meeting them with an upper bound means the true latency meets them too)")
     p(f"  median <= 5 s : {'MET' if res['meets']['median'] else 'NOT MET'}")
     p(f"  P90    <= 15 s: {'MET' if res['meets']['p90'] else 'NOT MET'}")
     p(f"  zero lost     : {'MET' if res['meets']['lost'] else 'NOT MET'}")
@@ -185,8 +253,10 @@ def report(doc, res):
     p("")
     p("PER TRIAL  index status  L(s)  U(s)  hold(s)  idle")
     for r in res["rows"]:
-        if r["status"] == "received":
-            p(f"  {r['index']:>3} received {r['L'] / 1000:8.3f} {r['U'] / 1000:8.3f} {r['H'] / 1000:8.3f}  {r.get('deviceIdle')}")
+        if r["status"] == "received" and r.get("U") is not None:
+            hold = "unknown" if r["H"] is None else f"{r['H'] / 1000:8.3f}"
+            p(f"  {r['index']:>3} received {r['L'] / 1000:8.3f} {r['U'] / 1000:8.3f} {hold}  {r.get('deviceIdle')}"
+              + (f"  {r['flag']}" if r.get("flag") else ""))
         else:
             p(f"  {r['index']:>3} {r['status']}")
     return "\n".join(out)
@@ -199,10 +269,13 @@ def main(argv):
     with open(argv[0], encoding="utf-8") as f:
         doc = json.load(f)
     ts = None
+    drift = DEFAULT_DRIFT_PPM
+    if "--drift-ppm" in argv:
+        drift = float(argv[argv.index("--drift-ppm") + 1])
     if "--timesync" in argv:
         with open(argv[argv.index("--timesync") + 1], encoding="utf-8") as f:
             ts = json.load(f)
-    print(report(doc, analyse(doc, ts)))
+    print(report(doc, analyse(doc, ts, drift)))
     return 0
 
 

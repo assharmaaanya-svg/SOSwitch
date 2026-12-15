@@ -165,3 +165,22 @@ test("E3 receipts: target only, first kept, duplicates counted, device intervals
   assert.equal(doc.duplicateReceipts, 1);
   assert.equal(doc.dispatchedAtMs, T0);
 });
+
+test("E3 receipts after a reboot: delivered but hold unknown is recorded, never refused and never lost", async () => {
+  const d = makeDeps();
+  const h = await household(d, [1, 0, 0]);
+  const t = await e3.sendTrial(d, { hid: h.hid, targetUid: h.r1[0], runId: uniq("run"), index: 1 });
+  const base = { householdId: h.hid, trialId: t.trialId, receivedElapsedMs: 5_000_000, notificationPosted: true,
+    receivedBootCount: 7, uploadBootCount: 8 };
+  await rejectsWith(e3.trialReceipt(d, { uid: h.r1[0] }, base), "invalid-argument");
+  await rejectsWith(e3.trialReceipt(d, { uid: h.r1[0] }, { ...base, uploadElapsedMs: 5_001_000 }), "invalid-argument");
+  await rejectsWith(e3.trialReceipt(d, { uid: h.r1[0] },
+    { ...base, uploadElapsedMs: 5_001_000, holdUnknown: "reboot" }), "invalid-argument");
+  await rejectsWith(e3.trialReceipt(d, { uid: h.r1[0] }, { ...base, holdUnknown: "maybe" }), "invalid-argument");
+  d.clock.advance(90_000);
+  assert.deepEqual(await e3.trialReceipt(d, { uid: h.r1[0] }, { ...base, holdUnknown: "reboot" }), { recorded: true });
+  const doc = (await paths.household(d.db, h.hid).collection("e3Trials").doc(t.trialId).get()).data()!;
+  assert.equal(doc.receipt.holdMs, null);
+  assert.equal(doc.receipt.holdUnknown, "reboot");
+  assert.equal(doc.receipt.serverReceivedAtMs - doc.dispatchedAtMs, 90_000);
+});

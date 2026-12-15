@@ -2,6 +2,7 @@ package com.soswitch.responder.work
 
 import android.content.Context
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.work.BackoffPolicy
@@ -41,7 +42,7 @@ class ReceiptWorker(context: Context, params: WorkerParameters) : Worker(context
             TYPE_INCIDENT -> "receipt" to Receipts.incident(hid, d.getString(K_IID)!!, d.getString(K_KIND)!!, d.getLong(K_WALL, 0))
             TYPE_TRIAL -> "e3Receipt" to Receipts.deliveryTest(hid, d.getString(K_TRIAL)!!, captureOf(d),
                 // read just before upload so the hold time comes from this phone's own clock
-                uploadElapsedMs = SystemClock.elapsedRealtime())
+                uploadElapsedMs = SystemClock.elapsedRealtime(), uploadBootCount = bootCount(applicationContext))
             TYPE_TOKEN -> "registerToken" to mapOf("householdId" to hid, "token" to d.getString(K_TOKEN)!!)
             else -> return Result.failure()
         }
@@ -78,7 +79,7 @@ class ReceiptWorker(context: Context, params: WorkerParameters) : Worker(context
         private const val K_KIND = "kind"; private const val K_WALL = "wall"; private const val K_TRIAL = "trial"
         private const val K_TOKEN = "token"; private const val K_RECV = "recv"; private const val K_POSTED = "posted"
         private const val K_POSTED_AT = "postedAt"; private const val K_IDLE = "idle"; private const val K_SAVER = "saver"
-        private const val K_STATE = "state"
+        private const val K_STATE = "state"; private const val K_BOOT = "boot"
         private const val TYPE_INCIDENT = "incident"; private const val TYPE_TRIAL = "trial"; private const val TYPE_TOKEN = "token"
 
         // stored as an int so unknown survives the trip instead of becoming false
@@ -91,7 +92,11 @@ class ReceiptWorker(context: Context, params: WorkerParameters) : Worker(context
             notificationPosted = d.getBoolean(K_POSTED, false),
             deviceIdle = untri(d.getInt(K_IDLE, -1)), powerSave = untri(d.getInt(K_SAVER, -1)),
             appState = d.getString(K_STATE) ?: "unknown",
+            receivedBootCount = d.getInt(K_BOOT, -1).takeIf { it >= 0 },
         )
+
+        fun bootCount(ctx: Context): Int? =
+            runCatching { Settings.Global.getInt(ctx.contentResolver, Settings.Global.BOOT_COUNT) }.getOrNull()
 
         fun enqueueIncident(ctx: Context, hid: String, iid: String, kind: String, wallMs: Long) =
             enqueue(ctx, "receipt-$iid-$kind", Data.Builder().putString(K_TYPE, TYPE_INCIDENT).putString(K_HID, hid)
@@ -101,7 +106,8 @@ class ReceiptWorker(context: Context, params: WorkerParameters) : Worker(context
             enqueue(ctx, "e3-$trialId", Data.Builder().putString(K_TYPE, TYPE_TRIAL).putString(K_HID, hid)
                 .putString(K_TRIAL, trialId).putLong(K_RECV, c.receivedElapsedMs).putLong(K_WALL, c.receivedWallMs)
                 .putLong(K_POSTED_AT, c.postedElapsedMs ?: -1).putBoolean(K_POSTED, c.notificationPosted)
-                .putInt(K_IDLE, tri(c.deviceIdle)).putInt(K_SAVER, tri(c.powerSave)).putString(K_STATE, c.appState).build())
+                .putInt(K_IDLE, tri(c.deviceIdle)).putInt(K_SAVER, tri(c.powerSave)).putString(K_STATE, c.appState)
+                .putInt(K_BOOT, c.receivedBootCount ?: -1).build())
 
         fun enqueueToken(ctx: Context, hid: String, token: String) =
             enqueue(ctx, "token-$hid", Data.Builder().putString(K_TYPE, TYPE_TOKEN).putString(K_HID, hid)

@@ -1,9 +1,9 @@
 import { Timestamp } from "firebase-admin/firestore";
 import type { Caller, Deps } from "../deps";
 import { paths } from "../paths";
-import { conflict, notFound } from "../errors";
+import { conflict, invalid, notFound } from "../errors";
 import { requireCaller, requireMember } from "../authz";
-import { bool, id, int, obj, str } from "../validate";
+import { bool, id, int, obj, oneOf, str } from "../validate";
 import { tokensOf } from "../notify";
 
 // E3 sends 50 high priority pushes to a responder phone in doze, with targets of a median
@@ -66,20 +66,37 @@ export async function trialReceipt(deps: Deps, caller: Caller | undefined, raw: 
   const o = obj(raw, "request", [
     "householdId", "trialId", "receivedElapsedMs", "postedElapsedMs", "uploadElapsedMs",
     "receivedWallMs", "notificationPosted", "appState", "deviceIdle", "powerSave",
+    "holdUnknown", "receivedBootCount", "uploadBootCount",
   ]);
   const hid = id(o.householdId, "householdId");
   const trialId = id(o.trialId, "trialId");
   await requireMember(deps, hid, uid);
   const big = 1e13;
   const receivedElapsedMs = int(o.receivedElapsedMs, "receivedElapsedMs", 0, big);
-  const uploadElapsedMs = int(o.uploadElapsedMs, "uploadElapsedMs", receivedElapsedMs, big);
+  // the phone sends no hold time when the two readings may come from different boots, and
+  // says why, so the analysis can fall back to a bound that does not need it
+  const holdUnknown = o.holdUnknown === undefined || o.holdUnknown === null
+    ? null : oneOf(o.holdUnknown, "holdUnknown", ["reboot", "boot_unknown", "clock_backwards"] as const);
+  const optInt = (k: string) => (o[k] === undefined || o[k] === null ? null : int(o[k], k, 0, 1e9));
+  const receivedBootCount = optInt("receivedBootCount");
+  const uploadBootCount = optInt("uploadBootCount");
+  const uploadElapsedMs = o.uploadElapsedMs === undefined || o.uploadElapsedMs === null
+    ? null : int(o.uploadElapsedMs, "uploadElapsedMs", receivedElapsedMs, big);
+  if ((uploadElapsedMs === null) === (holdUnknown === null)) {
+    throw invalid("Send uploadElapsedMs, or holdUnknown with a reason, but not both.");
+  }
+  if (uploadElapsedMs !== null && receivedBootCount !== null && uploadBootCount !== null &&
+      receivedBootCount !== uploadBootCount) {
+    throw invalid("A hold time cannot span a reboot.");
+  }
   const postedElapsedMs = o.postedElapsedMs === null || o.postedElapsedMs === undefined
-    ? null : int(o.postedElapsedMs, "postedElapsedMs", receivedElapsedMs, big);
+    ? null : int(o.postedElapsedMs, "postedElapsedMs", 0, big);
   const optBool = (k: string) => (o[k] === null || o[k] === undefined ? null : bool(o[k], k));
   const rec = {
     serverReceivedAtMs: deps.clock.nowMs(),
     receivedElapsedMs, uploadElapsedMs, postedElapsedMs,
-    holdMs: uploadElapsedMs - receivedElapsedMs,
+    holdMs: uploadElapsedMs === null ? null : uploadElapsedMs - receivedElapsedMs,
+    holdUnknown, receivedBootCount, uploadBootCount,
     receivedWallMs: o.receivedWallMs === undefined || o.receivedWallMs === null ? null : int(o.receivedWallMs, "receivedWallMs", 0, big),
     notificationPosted: bool(o.notificationPosted, "notificationPosted"),
     appState: o.appState === undefined ? null : str(o.appState, "appState", 20),

@@ -34,7 +34,7 @@ class ResponderMessagingService : FirebaseMessagingService() {
                 receivedElapsedMs = receivedElapsed, receivedWallMs = receivedWall,
                 postedElapsedMs = postedElapsed, notificationPosted = posted,
                 deviceIdle = pm?.isDeviceIdleMode, powerSave = pm?.isPowerSaveMode,
-                appState = appState(),
+                appState = appState(), receivedBootCount = ReceiptWorker.bootCount(this),
             ))
         }
     }

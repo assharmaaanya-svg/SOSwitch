@@ -1,4 +1,4 @@
-# E3 — Notification delivery to a responder phone in Doze: protocol
+# E3 protocol: notification delivery to a responder phone in Doze
 
 **Prepared:** 15 December 2026. **Status: PREPARED, NOT RUN.** No real notification has
 been sent. Every number in §2 is a target from the architecture, not a result.
@@ -46,34 +46,107 @@ on screen; that is not proof anyone looked.
 ## 4. Measuring latency across two devices without trusting either clock
 
 The server and the phone have different clocks. A phone's wall clock can be seconds or
-minutes off, and can jump. Subtracting a server time from a phone time would put that
-error straight into the result.
+minutes off and can jump, so subtracting a server time from a phone time would put that
+error straight into the result. The method below never mixes the two clocks, and section
+4.2 shows exactly what it bounds and under which assumptions. This section was rewritten
+on 15 December 2026 with the formal derivation (decision 0016). The quantities and the
+targets did not change.
 
-So no subtraction mixes clocks:
+### 4.1 The quantities
 
-- **U** = server time the receipt arrived − server time of dispatch. Both server clock.
-- **H** = phone `elapsedRealtime` when the receipt was uploaded − when the message was
-  received. Both phone clock. `elapsedRealtime` counts through deep sleep and cannot be
-  set by the user, unlike the wall clock.
-- **L = U − H.**
+Write true time as t, which neither device can read. Four events happen to one trial:
 
-U contains, in order: the true delivery latency, the time the phone held the receipt
-before uploading (H), and the receipt's upload transit. Removing H leaves
+| Event | True time | What records it |
+|---|---|---|
+| the server dispatches the push | d | server clock, `dispatchedAtMs`, written before the send |
+| the phone receives it | r | phone `elapsedRealtime`, `receivedElapsedMs` |
+| the phone starts the upload that succeeds | u | phone `elapsedRealtime`, `uploadElapsedMs`, read just before each attempt |
+| the server receives that upload | a | server clock, `serverReceivedAtMs` |
 
-    true delivery latency = L − upload transit ≤ L
+The true delivery latency is D = r − d, and T = a − u is the transit of the successful
+upload. From the records:
 
-**L is an upper bound.** It is conservative: if L meets a target, the true latency does.
-If L fails a target, the true latency might still meet it, and the report says so; it
-does not then claim the target was met.
+- U = serverReceivedAtMs − dispatchedAtMs, both on the server clock
+- H = uploadElapsedMs − receivedElapsedMs, both on the phone's `elapsedRealtime`, which
+  counts through deep sleep and cannot be set by the user
+- L = U − H
 
-Why H matters: under Doze, the phone may receive the push at once but be slow to get
-network for the receipt upload. Without subtracting H, that upload delay would be
-counted as delivery latency.
+### 4.2 The bound and its assumptions
 
-**Secondary estimate, never used for the targets.** The phone may also send its wall
-time at receipt, with clock-offset probes (`timeSync`, Cristian's method: offset =
-server − (t0 + t3)/2, uncertain by ±(t3 − t0)/2). The analysis reports this separately,
-with its uncertainty, as a cross-check on L.
+Model each clock over a short interval as running at a constant rate, so that an
+interval of true length Δt reads as (1 + ρs)Δt on the server and (1 + ρp)Δt on the
+phone, where ρs and ρp are the clocks' rate errors. Then
+
+    U = (1 + ρs)(a − d) = (1 + ρs)(D + (u − r) + T)
+    H = (1 + ρp)(u − r)
+
+and subtracting gives
+
+    L = (1 + ρs) D + (1 + ρs) T + (ρs − ρp)(u − r)
+
+so
+
+    D = [ L − (1 + ρs) T − (ρs − ρp)(u − r) ] / (1 + ρs)
+
+**Assumptions.** (A1) T ≥ 0, because an upload cannot arrive before it was sent. (A2) The
+rate errors are bounded, |ρs| ≤ rs and |ρp| ≤ rp. (A3) The receipt and the upload readings
+come from the same boot of the phone, because `elapsedRealtime` restarts at a reboot.
+(A4) The server stamps `dispatchedAtMs` before handing the push to FCM and
+`serverReceivedAtMs` when it processes the receipt, so any server delay only adds to U.
+
+Dropping T, which only makes D smaller, and taking the worst sign of the rate term gives
+the bound the analysis uses:
+
+    D ≤ [ L + (rs + rp) H / (1 − rp) ] / (1 − rs)
+
+With rs = rp = 0 this is D ≤ L, the bound used until now. With realistic rates it is very
+slightly larger. The analysis assumes 100 ppm for each clock by default, which is
+generous for a server synchronised by NTP and for a phone crystal (`--drift-ppm` changes
+it). At that rate a hold of 5 s adds 1 ms and a hold of 20 minutes adds about 0.24 s, so
+drift only matters when the phone held a receipt for a long time. A run that meets the
+targets only because drift was ignored would have been a false pass, and the target check
+therefore uses the drift-safe value.
+
+When A3 fails, or the hold is missing or impossible, H cannot be used. Because H and T are
+never negative, a − d ≥ D, which gives a bound that needs no hold time at all:
+
+    D ≤ U / (1 − rs)
+
+### 4.3 What the bound includes, and why each is safe
+
+- **WorkManager scheduling, Doze network windows and upload retries** all fall between r
+  and u, so H removes them. `uploadElapsedMs` is read again before every attempt, and the
+  server keeps the first receipt it accepts, whose `uploadElapsedMs` and arrival time come
+  from the same request, so the pair stays consistent even when an earlier attempt's reply
+  was lost.
+- **A network interruption during the final upload** is inside T, which the bound keeps,
+  so it can only make the result look worse.
+- **Function cold starts** happen before `serverReceivedAtMs` is stamped and also sit in T.
+- **A reboot between receipt and upload.** The phone now records `Settings.Global.BOOT_COUNT`
+  at both moments. If they differ, cannot be read, or the elapsed reading went backwards,
+  the phone sends the receipt with the hold marked unknown and gives the reason. The trial
+  still counts as received, and its latency is bounded by U alone. Before this change the
+  app threw an exception at that point, the receipt was never uploaded, and a delivered
+  push would have been counted as lost.
+- **Impossible values.** A hold that is negative or longer than U cannot happen under the
+  assumptions, so the trial is flagged and bounded by U. Server times that run backwards
+  cannot be bounded at all, so that trial counts as never meeting a target.
+
+### 4.4 Losses can never be hidden
+
+Every trial record is written before its push is sent, so a crash during sending still
+leaves a record. A trial without a receipt, one FCM refused, one with a transport error and
+one whose index is missing from the file all enter the median and the 90th percentile as
+infinitely late, so the denominator is every send. The percentile interpolates between
+two order statistics, and if either of them is infinite the result is infinite, so a loss
+can never be averaged into a finite number. A percentile that lands on a loss is reported
+as not reached. Tests check each of these cases.
+
+### 4.5 Secondary estimate, never used for the targets
+
+The phone may also send its wall time at receipt, with clock offset probes (`timeSync`,
+Cristian's method, offset = server − (t0 + t3) / 2 with an uncertainty of (t3 − t0) / 2).
+The analysis reports this separately, with its uncertainty, as a cross-check on L.
 
 ## 5. Procedure (physical devices; needs Aanya's approval before any step that sends)
 
@@ -89,7 +162,7 @@ with its uncertainty, as a cross-check on L.
 
 ### 5.2 Conditions, held constant and recorded
 
-- Responder phone: model, Android version, OEM skin, app version — recorded.
+- Responder phone: model, Android version, OEM skin, app version, all recorded.
 - SOSwitch responder app **not** exempt from battery optimisation (the realistic case).
 - Wi-Fi on, same network throughout; mobile data state recorded.
 - Battery ≥ 50 %. A charging phone does not enter Doze, so the phone is told it is
@@ -162,6 +235,6 @@ trial was not measured in Doze.
 | Receipt callable, target-only, first kept | same, `e3Receipt` | emulator tests |
 | Clock-offset probe | same, `timeSync` | wiring loaded in emulator |
 | Driver with raw evidence and checksums | `backend/functions/tools/e3-driver.ts` | emulator dry run |
-| Analysis | `backend/e3/analyse_e3.py` | 11 tests on synthetic records |
-| Responder-app receipt capture, notification, upload worker | `responder/` (0012 Addendum A) | 9 JVM tests, Lint, assembles; **never run on a phone** |
-| Responder screens: notification permission, sign-in, joining a household | — | **not built: awaits Aanya's sketch** |
+| Analysis, drift-safe bound, reboot fallback, missing records | `backend/e3/analyse_e3.py` | 22 tests on synthetic records |
+| Responder-app receipt capture with boot count, notification, upload worker, duplicate check | `responder/` (0012 Addendum A, 0014, 0016) | JVM tests, Lint, assembles; **never run on a phone** |
+| Responder screens: notification permission, sign-in, joining a household | none yet | **not built: awaits Aanya's sketch** |
