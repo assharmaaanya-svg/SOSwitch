@@ -65,6 +65,14 @@ class IncidentUploader(
                 OutboxKind.REPORT -> sendReport(e, who)
                 OutboxKind.RESOLVE -> {
                     val iid = e.incidentId ?: reportIncidentId(e.localSeq)
+                    if (iid == null && reportRefused(e.localSeq)) {
+                        // the report never reached the backend and never will, so there is no
+                        // incident to close. waiting on it would keep the worker retrying forever
+                        val r = e.copy(status = OutboxStatus.REFUSED, lastError = "its report was refused")
+                        store.updateOutbox(r)
+                        refused += r
+                        continue
+                    }
                     if (iid == null) {
                         // the report has not reached the backend, so there is nothing to close yet
                         waiting++
@@ -94,6 +102,9 @@ class IncidentUploader(
         }
         return DrainResult(sent, waiting, refused)
     }
+
+    private fun reportRefused(localSeq: Long): Boolean =
+        store.outbox().any { it.localSeq == localSeq && it.kind == OutboxKind.REPORT && it.status == OutboxStatus.REFUSED }
 
     private fun reportIncidentId(localSeq: Long): String? =
         store.outbox().firstOrNull { it.localSeq == localSeq && it.kind == OutboxKind.REPORT && it.status == OutboxStatus.DONE }

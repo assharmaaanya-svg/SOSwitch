@@ -32,3 +32,4 @@ Records here are numbered from 0001 and are additional to those.
 | [0015](0015-incident-lifecycle-proposals.md) | Lifecycle proposals: reassignment after ETA expiry and reports while open; duplicate ETA expiry fixed | Proposed; awaiting decision |
 | [0016](0016-e3-latency-bound-verified.md) | E3 bound derived with clock drift; reboot, impossible-hold and missing-record defects fixed | Implemented; E3 not run |
 | [0017](0017-incident-persistence-and-recovery.md) | Protected phone saves verification state and uploads through a durable outbox; recovery rules after process death and reboot | Implemented; reboot rule awaits review |
+| [0018](0018-dedup-after-post-and-refused-resolve.md) | Responder remembers an alert only after posting it; a resolve stops waiting on a refused report | Implemented |

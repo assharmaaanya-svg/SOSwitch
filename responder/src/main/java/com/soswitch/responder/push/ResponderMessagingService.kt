@@ -18,12 +18,19 @@ class ResponderMessagingService : FirebaseMessagingService() {
         val receivedElapsed = SystemClock.elapsedRealtime()
         val receivedWall = System.currentTimeMillis()
         val m = PushMessage.parse(message.data)
-        if (m is PushMessage.IncidentAlert && m.messageId != null && !firstTime(m.messageId)) return
+        val mid = (m as? PushMessage.IncidentAlert)?.messageId
+        if (mid != null && !dedup(this).begin(mid)) return
 
         if (m is PushMessage.IncidentAlert) {
             ReceiptWorker.enqueueIncident(this, m.householdId, m.incidentId, "delivered", receivedWall)
         }
-        val posted = Notifier.post(this, NotificationPlan.forMessage(m))
+        var postedOk = false
+        val posted = try {
+            Notifier.post(this, NotificationPlan.forMessage(m)).also { postedOk = it }
+        } finally {
+            // runs even if posting throws, so the id is never left marked as in progress
+            if (mid != null) dedup(this).finish(mid, postedOk)
+        }
         val postedElapsed = if (posted) SystemClock.elapsedRealtime() else null
         if (m is PushMessage.IncidentAlert && posted) {
             ReceiptWorker.enqueueIncident(this, m.householdId, m.incidentId, "notification_posted", System.currentTimeMillis())
@@ -39,15 +46,6 @@ class ResponderMessagingService : FirebaseMessagingService() {
         }
     }
 
-    // copies of an alert are dropped before any receipt or notification, since the first copy
-    // already produced both. the lock matters because fcm may call this from several threads
-    private fun firstTime(mid: String): Boolean = synchronized(LOCK) {
-        val state = ResponderState(this)
-        val seen = SeenMessages(initial = state.seenMessageIds)
-        val first = seen.firstTime(mid)
-        if (first) state.seenMessageIds = seen.snapshot()
-        first
-    }
 
     override fun onNewToken(token: String) {
         val state = ResponderState(this)
@@ -56,7 +54,14 @@ class ResponderMessagingService : FirebaseMessagingService() {
     }
 
     private companion object {
-        val LOCK = Any()
+        @Volatile private var instance: AlertDeduplicator? = null
+
+        // one shared filter per process, so its in progress set covers every fcm thread
+        fun dedup(service: ResponderMessagingService): AlertDeduplicator = instance ?: synchronized(this) {
+            instance ?: ResponderState(service).let { st ->
+                AlertDeduplicator({ st.seenMessageIds }, { st.seenMessageIds = it })
+            }.also { instance = it }
+        }
     }
 
     private fun appState(): String {

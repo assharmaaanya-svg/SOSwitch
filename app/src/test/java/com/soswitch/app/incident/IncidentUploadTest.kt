@@ -128,6 +128,19 @@ class IncidentUploadTest {
     }
 
     @Test
+    fun aResolveWhoseReportWasRefusedStopsWaitingInsteadOfRetryingForever() {
+        alert()
+        backend.mode = FakeBackend.Mode.REFUSE
+        uploader().drain()
+        pipeline.resolveFromPhone("person_ok")
+        backend.mode = FakeBackend.Mode.OK
+        val r = uploader().drain()
+        assertFalse(r.needsRetry)
+        assertEquals(2, r.refused.size)
+        assertEquals(0, backend.resolveCalls)
+    }
+
+    @Test
     fun withoutARegisteredHouseholdTheReportWaitsInsteadOfBeingLost() {
         who = null
         alert()
