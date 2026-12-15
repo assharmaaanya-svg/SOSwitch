@@ -24,3 +24,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "SOSwitch"
 include(":app")
+// The responder app (architecture Parts X and XVI). Separate from the protected app:
+// it never senses anything, and the protected app never receives incident alerts.
+include(":responder")

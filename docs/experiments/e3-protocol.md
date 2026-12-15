@@ -163,4 +163,5 @@ trial was not measured in Doze.
 | Clock-offset probe | same, `timeSync` | wiring loaded in emulator |
 | Driver with raw evidence and checksums | `backend/functions/tools/e3-driver.ts` | emulator dry run |
 | Analysis | `backend/e3/analyse_e3.py` | 11 tests on synthetic records |
-| Responder-app receipt and notification | — | **not yet built** (next milestone) |
+| Responder-app receipt capture, notification, upload worker | `responder/` (0012 Addendum A) | 9 JVM tests, Lint, assembles; **never run on a phone** |
+| Responder screens: notification permission, sign-in, joining a household | — | **not built: awaits Aanya's sketch** |

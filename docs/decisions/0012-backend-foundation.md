@@ -139,3 +139,48 @@ checksums: **unit 13/13, emulator 53/53, end-to-end 2/2, E3 analysis 11/11**; so
 counts match. Android: **192 tests, 0 failures, 0 errors, 0 skipped** from the JUnit XML,
 with `app/` unchanged. These are software tests on synthetic data. They say nothing about
 real notification delivery, Doze, or emergency detection.
+
+## Addendum A — responder app foundation (15 December 2026, same day)
+
+A second Android application module, `:responder` (`com.soswitch.responder`), as Parts X
+and XVI describe. It is separate from the protected app: it senses nothing, and the
+protected app (`:app`, unchanged) never receives incident alerts.
+
+**Built, no screens.** CLAUDE.md requires Aanya's sketch before any new user-facing
+screen, so only the non-visual layer exists:
+
+- `PushMessage` parses `push/1` strictly; anything malformed is *Unreadable*, not guessed.
+- `NotificationPlan`: every message maps to a visible notification (VIII.5), including
+  an unreadable one, which goes on the alert channel in case it was an alert from a
+  newer backend. Emergency alerts have their own IMPORTANCE_HIGH channel.
+- `ResponderMessagingService`: captures receipt time on `elapsedRealtime`, queues the
+  `delivered` receipt *before* posting the notification (VIII.5 order), then
+  `notification_posted` only if posting actually succeeded.
+- `ReceiptWorker`: expedited WorkManager upload with backoff, unique per receipt;
+  stops on a refusal the backend made on the merits, retries anything else. E3 hold
+  time is read just before upload, on the phone's own clock. Unknown Doze state travels
+  as unknown, never as false.
+- Firebase settings come from the git-ignored `local.properties`; no
+  `google-services.json` exists or is committed. Without them the app stays inert.
+- Backup and device transfer excluded, as for the protected app (0005).
+
+**Firebase BoM pinned to 34.19.0, not the newest 35.3.0.** 35.x's Auth 25.0.0 is
+compiled with Kotlin 2.4 and the project uses Kotlin 2.2.10, which cannot read it.
+Per CLAUDE.md the toolchain was not upgraded for convenience; the newest compatible BoM
+was chosen. Raising Kotlin is a separate, deliberate decision for later.
+
+**Not possible yet, and not faked:**
+
+1. **Notification permission (Android 13+)** must be requested in-app, which needs a
+   screen. Until then receipts report `notificationPosted = false` when it is denied.
+   For E3 it can be granted by adb (`pm grant`), which is a device change needing
+   Aanya's approval.
+2. **The `opened` receipt** needs the alert screen to open; it is never produced.
+3. **Sign-in and joining a household** need the onboarding screen; `ResponderState`
+   holds the token and households for when they exist.
+
+**Verified:** 9 JVM tests (parsing, notification plan, receipt arguments matching the
+backend's validators), `:responder:assembleDebug` (6.25 MB), Android Lint with no
+errors (remaining warnings: no app icon, which is a design decision; a `fullBackupContent`
+suggestion that `allowBackup="false"` already makes moot). The protected app was rebuilt
+with `--rerun-tasks`: **192 tests, 0 failures**, APK assembles. **Not run on any phone.**

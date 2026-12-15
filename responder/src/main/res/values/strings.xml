@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SOSwitch Responder</string>
+    <string name="channel_alerts">Emergency alerts</string>
+    <string name="channel_alerts_description">Someone in your circle may need help.</string>
+    <string name="channel_updates">Updates</string>
+    <string name="channel_updates_description">Who is going, connection status and circle changes.</string>
+    <string name="channel_sync">Sending receipts</string>
+</resources>

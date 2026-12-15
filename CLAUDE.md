@@ -64,6 +64,7 @@ Android Studio's JDK on PATH for one shell only:
 ```bash
 . backend/scripts/env.sh && (cd backend/functions && npm ci && npm test)
 python3 -I backend/e3/test_analyse_e3.py
+./gradlew :responder:testDebugUnitTest :responder:assembleDebug
 ```
 
 If modules change, update these commands explicitly. Tests belong under `src/test`, not `src/main`. Use real XML/HTML results, not just BUILD SUCCESSFUL, for test-count claims. Up-to-date tasks can reuse results; use `--rerun-tasks` when a fresh baseline is necessary. Preserve original reports outside generated build folders; no overwriting historical evidence. A failed build is a finding, not permission to weaken an assertion. Read the first error, fix root cause, retest.
@@ -260,7 +261,9 @@ Then propose the smallest next change. If the code matches the snapshot and owne
 prepared (session `15e1f85b` started 13 December; on reconnection save `dumpsys activity
 exit-info` FIRST). Priority (4), E3 infrastructure, was advanced on the laptop: backend
 foundation, incident lifecycle and E3 harness are built and tested in the emulators
-(0012). Not yet built: Android responder app, protected-app signing client.
+(0012). Responder app `:responder` added without screens (0012 Addendum A; 9 tests;
+Firebase BoM pinned to 34.19.0 because 35.x needs Kotlin 2.4). Not yet built: responder
+screens (need Aanya's sketch), protected-app signing client.
 
 **Priorities as at 12 December 2026 (decision 0010), in order: (1) retrieve and analyse Experiment 006 from the Realme device; (2) establish whether the partial wake lock meaningfully improved background monitoring coverage; (3) prepare the formal E1 background reliability experiment; (4) establish E3 notification-delivery infrastructure; (5) begin privacy-preserving routine data collection once monitoring reliability permits.** No further large M5 research cycle. December's main gates are phone feasibility (E1) and push reliability (E3), not endlessly adding synthetic tests. Laptop-only mathematical work was advanced because phone was unavailable. Avoid gold-plating or speculative features. If owner wants a broader implementation batch, give explicit file plan/acceptance tests, finish one coherent milestone, stop for review rather than unbounded autonomous work.
 
