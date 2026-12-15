@@ -99,8 +99,19 @@ unplugged behaviour.
   it from the transitions log, never assume it.
 - 17/17 heartbeats over 16.0 min, longest gap 60.022 s, scheduling delay median 11 ms
   and maximum 22 ms, `sleep_ms` 0 throughout, battery 8% to 18% on charge.
-- **No system kill** in 13.7 min of screen-off. diag-001 was killed 5.05 min after its
-  final screen-off.
+- ~~**No system kill** in 13.7 min of screen-off. diag-001 was killed 5.05 min after its
+  final screen-off.~~ **CORRECTED, 13 December 2026:** there was no kill **within the
+  16-minute watch**. However, the session kept running after the watch, and it was
+  **terminated at 18.84 min, 16.53 min after its last screen-off, still on USB**, with
+  `reason=2 (SIGNALED)`, `status=9` (SIGKILL), `importance=125`, and **no description**.
+  That is a different signature from the `reason=13 (OTHER KILLS BY SYSTEM)` kills of
+  006, `cd2206c2` and diag-001. Under Amendment A it is classed **OTHER TERMINATION**,
+  because a SIGKILL from an unrecorded source cannot be attributed to the same policy.
+  Its cause is **unknown**: an OEM process manager, a low-memory kill, or the task being
+  swiped from recents would all fit. The app's screen was opened at 19:25:26, about
+  1.7 min afterwards, so someone may have been using the phone around that time. Final
+  file preserved under `2026-12-13-diag-002/final/` and checksum-verified. The copy taken
+  while the session was still running is kept unchanged in `raw/`.
 - **Sensor delivery stayed at 50 Hz with the screen off** (50.01–50.15 callbacks/s,
   median interval about 20 ms). In diag-001 it doubled once the screen went off unplugged.
 
@@ -109,11 +120,21 @@ unplugged behaviour.
 | | diag-001 | diag-002c |
 |---|---|---|
 | Power during screen-off | **battery** | **USB** |
-| Screen-off before end | 5.05 min, then killed | 13.7 min, not killed |
+| Screen-off before end | 5.05 min, then killed (`reason=13`) | ~~13.7 min, not killed~~ **16.53 min, then SIGKILLed (`reason=2`, cause unknown)** |
 | Sensor rate with screen off | ~80–92 Hz, median interval ~10 ms | ~50 Hz, median interval ~20 ms |
 
-Both the kill and the rate doubling appeared **only on battery with the screen off**.
+~~Both the kill and the rate doubling appeared **only on battery with the screen off**.
 This is **one session each** and is not a finding. It is a sharper hypothesis than
 "killed about 5 min after screen-off": the OEM's background policy may engage only on
-battery. It matters directly for 007 and 008, whose declared condition, unplugged and
+battery.~~
+
+**CORRECTED, 13 December 2026.** The "only on battery" reading is **not supported**. The
+USB session was also terminated, later and with a different signature. What remains:
+
+- **Rate doubling** appeared only on battery with the screen off. One session each, so
+  an association, not a finding.
+- **Termination occurred in both power states**: `reason=13` at 5.05 min after
+  screen-off on battery, and `reason=2` (SIGKILL, cause unknown) at 16.53 min after
+  screen-off on USB. That is two sessions, two signatures and two timings. **No rule
+  about when this device kills the service can be stated from them.** It matters directly for 007 and 008, whose declared condition, unplugged and
 locked, is exactly the condition under which diag-001 was killed.
