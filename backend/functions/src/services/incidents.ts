@@ -244,7 +244,10 @@ export async function escalate(deps: Deps, task: EscalationTask): Promise<{ rais
     let target: number | null = null;
     let reason = "tier_raised";
     if (task.stage === "eta") {
+      // a second delivery of the same eta task must not alert the whole circle again, which
+      // the open questions test found it did, so expiry is recorded once per claim version
       if (task.round === inc.claimVersion && inc.state === "claimed" &&
+          inc.etaExpiredForClaim !== inc.claimVersion &&
           (msOf(inc.etaDeadline) ?? Infinity) <= deps.clock.nowMs()) {
         target = 3;
         reason = "eta_expired";
@@ -258,7 +261,7 @@ export async function escalate(deps: Deps, task: EscalationTask): Promise<{ rais
     tx.update(ref, {
       tier: Math.max(inc.tier, target), fanOutSeq: inc.fanOutSeq + 1, fanOutReason: reason,
       timelineSeq: inc.timelineSeq + 1, updatedAt: nowTs(deps),
-      ...(reason === "eta_expired" ? { etaExpiredAt: nowTs(deps) } : {}),
+      ...(reason === "eta_expired" ? { etaExpiredAt: nowTs(deps), etaExpiredForClaim: inc.claimVersion } : {}),
     });
     timeline(tx, deps, task.hid, task.iid, inc.timelineSeq + 1, {
       type: reason === "eta_expired" ? "eta_expired" : "escalated", by: "server",

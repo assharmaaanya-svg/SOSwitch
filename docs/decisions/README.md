@@ -29,3 +29,4 @@ Records here are numbered from 0001 and are additional to those.
 | [0012](0012-backend-foundation.md) | Backend foundation: server-only writes, signed device requests, six delivery events, E3 harness | Implemented; deployment decisions pending |
 | [0013](0013-remove-medical-notes.md) | Medical notes removed from the prototype; backend data inventory | Implemented |
 | [0014](0014-notification-retry-and-duplicates.md) | Message ids, pending send intents and phone deduplication; two duplicate-send weaknesses fixed | Implemented |
+| [0015](0015-incident-lifecycle-proposals.md) | Lifecycle proposals: reassignment after ETA expiry and reports while open; duplicate ETA expiry fixed | Proposed; awaiting decision |

@@ -312,6 +312,23 @@ test("ETA expiry re-escalates to every tier but keeps the claim; an ETA task fro
   assert.match(d.transport.ofKind("incident_alert").at(-1)!.data.body, /has not confirmed arriving/);
 });
 
+test("an eta task delivered twice alerts the circle once", async () => {
+  const d = makeDeps();
+  const h = await household(d, [1, 1, 0]);
+  const { incidentId: iid } = await ingest(d, h);
+  await inc.fanOutIfNeeded(d, h.hid, iid);
+  await inc.respond(d, { uid: h.r1[0] }, { householdId: h.hid, incidentId: iid, response: "going", etaMinutes: 5 });
+  d.clock.advance(5 * 60_000);
+  assert.equal((await inc.escalate(d, { hid: h.hid, iid, stage: "eta", round: 1 })).raisedTo, 3);
+  await inc.fanOutIfNeeded(d, h.hid, iid);
+  const seq = (await incident(d, h, iid)).fanOutSeq;
+  d.transport.sent.length = 0;
+  assert.equal((await inc.escalate(d, { hid: h.hid, iid, stage: "eta", round: 1 })).raisedTo, null);
+  assert.equal((await incident(d, h, iid)).fanOutSeq, seq, "no second fan-out is owed");
+  assert.equal(await inc.fanOutIfNeeded(d, h.hid, iid), null);
+  assert.equal(d.transport.ofKind("incident_alert").length, 0);
+});
+
 test("arrival and resolution: who may, and the first outcome is the one kept", async () => {
   const d = makeDeps();
   const h = await household(d, [2, 0, 0]);
