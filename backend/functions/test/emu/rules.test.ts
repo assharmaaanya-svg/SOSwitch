@@ -35,7 +35,7 @@ before(async () => {
       await setDoc(doc(db, `households/${hid}/incidentKeys/inc1`), { incidentId: "inc1" });
       await setDoc(doc(db, `households/${hid}/audit/a1`), { type: "profile_read" });
       await setDoc(doc(db, `households/${hid}/e3Trials/t1`), { targetUid: `resp-${hid}` });
-      await setDoc(doc(db, `households/${hid}/private/profile`), { medicalNotes: "synthetic" });
+      await setDoc(doc(db, `households/${hid}/private/profile`), { accessNotes: "synthetic" });
     }
     await setDoc(doc(db, `users/resp-${H}`), { households: [H] });
     await setDoc(doc(db, "invites/abc"), { householdId: H, role: "admin" });
@@ -131,7 +131,7 @@ test("no client can write households, profiles, audit, invites, tokens, or user 
   for (const db of [person(), admin(), resp(), anon()]) {
     await assertFails(setDoc(doc(db, "households/new"), { demoMode: false }));
     await assertFails(updateDoc(doc(db, `households/${H}`), { demoMode: false }));
-    await assertFails(setDoc(doc(db, `households/${H}/private/profile`), { medicalNotes: "x" }));
+    await assertFails(setDoc(doc(db, `households/${H}/private/profile`), { accessNotes: "x" }));
     await assertFails(setDoc(doc(db, `households/${H}/audit/forged`), { type: "x" }));
     await assertFails(deleteDoc(doc(db, `households/${H}/audit/a1`)));
     await assertFails(setDoc(doc(db, "invites/forged"), { householdId: H, role: "admin" }));

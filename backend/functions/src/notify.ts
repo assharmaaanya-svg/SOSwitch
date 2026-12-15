@@ -5,7 +5,7 @@ import type { TokenResult } from "./transport";
 import { paths } from "./paths";
 import { listMembers, protectedPerson, Membership } from "./authz";
 
-// pushes carry no medical notes, address, evidence or scores, only that someone may need
+// pushes carry no health details, address, evidence or scores, only that someone may need
 // help, and the responder app fetches details after opening the alert. in demo mode every
 // text starts with [TEST]
 

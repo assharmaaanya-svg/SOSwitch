@@ -1,3 +1,4 @@
+import { FieldValue } from "firebase-admin/firestore";
 import type { Caller, Deps } from "../deps";
 import { paths } from "../paths";
 import { denied, invalid, notFound } from "../errors";
@@ -7,24 +8,28 @@ import { LIMITS } from "../config";
 import { OPEN_STATES } from "../model";
 import { audit, nowTs } from "../util";
 
-// the restricted profile holds the address, access notes and medical notes. the rules deny
+// the restricted profile holds only the address and access notes a responder needs to get
+// in. medical notes were removed from the prototype on 15 december 2026 (decision 0013)
+// because the backend should hold nothing that emergency coordination does not need, so a
+// request that still sends them is refused rather than silently dropped. the rules deny
 // any direct read, so it is only reachable through readProfile, which lets the protected
 // person and admins read it at any time and lets a responder read it only while an incident
 // is open and only if they were alerted to it or answered it. every read is audited with who
 // and which incident but never the contents
-const FIELDS = ["address", "accessNotes", "medicalNotes"] as const;
+const FIELDS = ["address", "accessNotes"] as const;
 
 export async function setProfile(deps: Deps, caller: Caller | undefined, raw: unknown) {
   const uid = requireCaller(caller);
   const o = obj(raw, "request", ["householdId", ...FIELDS]);
   const hid = id(o.householdId, "householdId");
   await requireMember(deps, hid, uid, ["protected", "admin"]);
-  const data: Record<string, string | null> = {};
+  // any medical notes stored before the removal are deleted on the next save
+  const data: Record<string, string | null | FieldValue> = { medicalNotes: FieldValue.delete() };
   for (const f of FIELDS) {
     if (o[f] === undefined) continue;
     data[f] = o[f] === null ? null : str(o[f], f, LIMITS.maxProfileFieldLength, 0);
   }
-  if (Object.keys(data).length === 0) throw invalid("Nothing to change.");
+  if (Object.keys(data).length === 1) throw invalid("Nothing to change.");
   await paths.profile(deps.db, hid).set({ ...data, updatedAt: nowTs(deps), updatedBy: uid }, { merge: true });
   await audit(deps, hid, { type: "profile_updated", by: uid });
   return { ok: true };

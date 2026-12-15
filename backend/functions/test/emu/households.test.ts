@@ -122,7 +122,7 @@ test("devices: only the protected person registers one, only a P-256 key is acce
 test("restricted profile: owner/admin any time; responder only for an open incident they were alerted to; every read audited", async () => {
   const d = makeDeps();
   const h = await household(d, [1, 0, 0]);
-  await prof.setProfile(d, { uid: h.person }, { householdId: h.hid, address: "Synthetic address 1", medicalNotes: "synthetic note" });
+  await prof.setProfile(d, { uid: h.person }, { householdId: h.hid, address: "Synthetic address 1", accessNotes: "synthetic note" });
   await rejectsWith(prof.setProfile(d, { uid: h.r1[0] }, { householdId: h.hid, address: "x" }), "permission-denied");
   assert.equal((await prof.readProfile(d, { uid: h.admin }, { householdId: h.hid })).address, "Synthetic address 1");
   await rejectsWith(prof.readProfile(d, { uid: h.r1[0] }, { householdId: h.hid }), "permission-denied");
@@ -131,4 +131,20 @@ test("restricted profile: owner/admin any time; responder only for an open incid
   const reads = (await paths.audit(d.db, h.hid).where("type", "==", "profile_read").get()).docs;
   assert.equal(reads.length, 1, "only the successful read is audited");
   assert.equal(JSON.stringify(reads[0].data()).includes("synthetic note"), false, "the audit never holds the contents");
+});
+
+test("medical notes are refused, never returned, and removed from an older stored profile", async () => {
+  const d = makeDeps();
+  const h = await household(d, [1, 0, 0]);
+  await rejectsWith(prof.setProfile(d, { uid: h.person }, { householdId: h.hid, medicalNotes: "synthetic" }), "invalid-argument");
+  await rejectsWith(prof.setProfile(d, { uid: h.admin }, { householdId: h.hid, address: "Synthetic 2", medicalNotes: "synthetic" }), "invalid-argument");
+  // a profile written before the removal, seeded directly as the server could have stored it
+  await paths.profile(d.db, h.hid).set({ address: "Synthetic 3", medicalNotes: "synthetic legacy" });
+  const read = await prof.readProfile(d, { uid: h.person }, { householdId: h.hid });
+  assert.deepEqual(Object.keys(read).sort(), ["accessNotes", "address"]);
+  assert.equal(JSON.stringify(read).includes("legacy"), false);
+  await prof.setProfile(d, { uid: h.person }, { householdId: h.hid, accessNotes: "ring twice" });
+  const stored = (await paths.profile(d.db, h.hid).get()).data()!;
+  assert.equal("medicalNotes" in stored, false, "the next save deletes the old field");
+  assert.equal(stored.address, "Synthetic 3");
 });

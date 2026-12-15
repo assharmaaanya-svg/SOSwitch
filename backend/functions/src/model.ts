@@ -53,7 +53,7 @@ export type DeviceStatus = (typeof DEVICE_STATUSES)[number];
 export const ESCALATION_STAGES = ["deliver", "ack", "all", "eta"] as const;
 export type EscalationStage = (typeof ESCALATION_STAGES)[number];
 
-// pushes carry no medical, address or evidence details as XIII.3 requires
+// pushes carry no health, address or evidence details as XIII.3 requires
 export type PushKind =
   | "incident_alert" | "incident_update" | "help_status"
   | "circle_changed" | "coverage" | "e3_trial";
