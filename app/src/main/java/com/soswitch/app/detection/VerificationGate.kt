@@ -50,8 +50,7 @@ object VerificationGate {
         }
 
 
-// Resolve expired verification windows before
-// processing subsequent input events.
+// an expired window is resolved before any later input is processed
 
         if (
             current.state == EmergencyState.CHECK_IN ||

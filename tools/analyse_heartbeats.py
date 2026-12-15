@@ -79,10 +79,8 @@ def load(path):
     if gen is None:
         gen = int(rows[0]["schema_version"]) if rows else 3
 
-    # Text columns stay text; everything else becomes an int or None. An EMPTY FIELD
-    # means NOT MEASURED and must become None, never 0 -- treating it as 0 would turn
-    # "we do not know" into "the answer is no", which is the error that made Experiment
-    # 006 look better than it was.
+    # an empty field means not measured and becomes None rather than 0, because reading
+    # unknown as no is the mistake that made experiment 006 look better than it was
     text = {"timestamp", "wall_timestamp", "session_id", "session_label",
             "app_version", "transition", "value"}
     for r in rows:
@@ -97,10 +95,9 @@ def wall(ts):
     return dt.datetime.fromisoformat(ts.replace("Z", "+00:00"))
 
 
-# Amendment A, 13 December 2026. A termination record belongs to a session only if it
-# falls at or after the session's last heartbeat row and within two heartbeat intervals
-# of it: the next heartbeat was due within 60 s, so a process still alive would have
-# written it. Declared in the protocol before any 007/008 data existed.
+# under amendment A a termination record belongs to a session only when it falls within two
+# heartbeat intervals after the last row, since a live process would have written the next
+# heartbeat within 60 s. this rule was declared before any 007 or 008 data existed
 MATCH_WINDOW_S = 120.0
 
 
@@ -269,10 +266,9 @@ def describe(path, tz, warnings, planned_minutes=None, exits=None, window_minute
           f" | longest gap {max(gaps):.3f} s"
           f" | {last['motion_samples'] / span:.2f} callbacks/elapsed s")
 
-    # Completeness against the span that was actually recorded answers "did the handler
-    # keep up while it was logging". Completeness against the PLANNED span answers "did
-    # the experiment happen". They are different questions and 006 showed how far apart
-    # they can be.
+    # completeness over the recorded span says whether the handler kept up while logging, and
+    # over the planned span whether the experiment happened at all. 006 showed how far apart
+    # those can be
     if planned_minutes:
         planned_s = planned_minutes * 60.0
         planned_nominal = 1 + int(planned_s // HB_NOMINAL_S)
@@ -296,7 +292,7 @@ def describe(path, tz, warnings, planned_minutes=None, exits=None, window_minute
             warnings.append(f"{name}: clock identity awake+sleep-elapsed = {aw + sl - e} ms")
 
     if gen >= 3:
-        # The whole point of generation 3: say plainly whether the run was valid.
+        # this is why the newer schema exists, to say plainly whether the run was valid
         print(f"    label {rows[0]['session_label']} | app {rows[0]['app_version']}"
               f" | boot_id {rows[0]['boot_id']}"
               f" | lock requested {rows[0]['lock_requested']}")
@@ -319,10 +315,8 @@ def describe(path, tz, warnings, planned_minutes=None, exits=None, window_minute
         scrn = [r["screen_on"] for r in rows[1:]]
         chg = [r["charging"] for r in rows[1:]]
         bats = [r["battery_pct"] for r in rows if r["battery_pct"] is not None]
-        # hb_actual_ms is SystemClock.elapsedRealtime() at the moment the heartbeat ran:
-        # absolute monotonic time since boot, which cannot decrease without a reboot.
-        # boot_id is cross-checked against it because boot_id derives from the WALL clock
-        # and so can shift without a reboot (see HeartbeatSchema.bootIdentifier).
+        # time since boot cannot decrease without a reboot, while boot_id comes from the wall
+        # clock and can shift without one, so the two are checked against each other
         boots = [r["hb_actual_ms"] for r in rows]
         boot_ids = {r["boot_id"] for r in rows if r["boot_id"] is not None}
         if len(boot_ids) > 1:
@@ -362,10 +356,8 @@ def describe(path, tz, warnings, planned_minutes=None, exits=None, window_minute
                                 f"(monotonic since-boot fell "
                                 f"{boots[i - 1]} -> {boots[i]})")
 
-    # The window is aligned on NOMINAL heartbeat time, (heartbeat - 1) x 60 s, not on the
-    # measured elapsed_ms. Real heartbeats run milliseconds late (300060 ms for the
-    # 5-minute beat), so a window cut on measured time drops its own boundary row, and a
-    # window set to the shorter arm's span would exclude that arm's last heartbeat.
+    # the window uses nominal heartbeat time because real heartbeats run a few milliseconds
+    # late, so cutting on measured time would drop the shorter arm's own last heartbeat
     if window_minutes is not None and gen >= 2:
         limit_s = window_minutes * 60.0
         inside = [r for r in rows if r["elapsed_ms"] is not None
@@ -399,8 +391,8 @@ def pct(sorted_values, p):
 
 
 def main():
-    # Every option takes one value. Values are skipped explicitly, so that an option's
-    # value can never be mistaken for the data directory whatever the order.
+    # every option takes one value and values are skipped explicitly, so an option's value is
+    # never mistaken for the data directory
     opts, args, argv = {}, [], sys.argv[1:]
     i = 0
     while i < len(argv):

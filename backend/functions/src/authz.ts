@@ -4,12 +4,8 @@ import type { Role } from "./model";
 import { denied, unauthenticated } from "./errors";
 import { paths } from "./paths";
 
-/**
- * Authorisation inside functions. The Admin SDK BYPASSES Firestore security rules, so
- * every function must check the caller itself; the rules protect only direct client
- * access. Each check below re-reads membership from the database rather than trusting
- * anything the client sent.
- */
+// the admin sdk bypasses firestore rules, so every function checks the caller itself by
+// reading membership again from the database instead of trusting the client
 
 export function requireCaller(caller: Caller | undefined): string {
   if (!caller || typeof caller.uid !== "string" || caller.uid.length === 0) throw unauthenticated();
@@ -27,11 +23,8 @@ function asMembership(uid: string, d: DocumentData): Membership {
   return { uid, role: d.role, tier: d.tier ?? null, displayName: d.displayName };
 }
 
-/**
- * The caller's membership in hid, with one of `roles` if given. A non-member and a
- * missing household get the SAME error, so the answer reveals nothing about whether a
- * household ID exists.
- */
+// a non member and a missing household get the same error so the answer never reveals
+// whether a household exists
 export async function requireMember(
   deps: Deps, hid: string, uid: string, roles?: readonly Role[], tx?: Transaction,
 ): Promise<Membership> {

@@ -1,4 +1,4 @@
-# SOSwitch — Claude Code engineering handover
+# SOSwitch engineering handover
 
 **Project:** Technovation Girls 2027 Junior | **Developer / product owner:** Aanya (solo)
 **Handover:** 12 December 2026, UAE time | **Last documented coding session:** 10 December 2026
@@ -311,7 +311,45 @@ E4/E4b removed with hardware. Preliminary experiments 001–006 are not E1/E2 co
 
 Roadmap from PDF: December 3–31 setup/phone feasibility, E1/E3, 2–3 brands, 6–10 interviews and consent draft; Jan 15 2027 checkpoint E1/E3; Jan 1–Feb 21 sensing/fusion/check-in; Jan 18–Feb 28 backend/responder; Feb 15 staged end-to-end claim checkpoint; March 1–April 4 household trials (5 households ×14 days aspirational, minimum 3 households in risk register); March 15 burden checkpoint; April 5–14 frozen test/ablations; April 28 internal finish; PDF says March 11 registration and May 5 submission. Verify current official rules/deadlines. Solo owner may revise schedule explicitly, not the evidence or safety criteria silently.
 
-## 9. How to work with Aanya and ChatGPT
+## 9. Writing and coding standards (permanent, adopted 15 December 2026)
+
+These apply to every file in the repository and to all future work. Aanya set them so the
+project reads as hers and as engineering, not as generated text.
+
+**Code comments.** Write a comment only when the code cannot say it, usually to explain why
+something is done or what would go wrong otherwise. Do not explain obvious operations, add
+decorative separators such as `// ----` or `// ====`, or keep generated boilerplate. A
+comment is lowercase, uses punctuation only where it is needed for meaning, and reads as a
+natural sentence rather than a compressed fragment.
+
+```text
+avoid:    // personal data. never commit.
+instead:  // this file contains personal information so keep it out of github
+```
+
+Doc comments (KDoc, JSDoc) follow the same rule, so most have become plain `//` comments.
+Python docstrings that double as command help text are left as they are, and so are string
+literals that the program prints, because changing them changes behaviour.
+
+**Documentation.** Use complete, natural sentences. Avoid em dashes and unnecessary hyphens,
+robotic or overly condensed phrasing, generic introductions, exaggerated claims and
+repeated summaries. Explain why a decision was made, not only what it is.
+
+**Branding and disclosure.** No Claude or other AI branding, generated author headers or
+"generated with" lines in source files or in anything the app shows. Keep accurate Git
+history, licences, copyright notices, experimental provenance, and the Technovation
+disclosure of AI assistance (for example the authorship line of the 12 December audit).
+
+**Records are history.** Decision records, experiment analyses, the audit and the M5
+specification are append-only evidence, so they keep the style they were written in. New
+records and every living document (this file, READMEs, protocols still in use) follow the
+standards above.
+
+**Style changes never touch behaviour.** A cleanup is its own commit, separate from
+functional work, and it is checked by comparing the code with comments and whitespace
+removed against the previous commit, which must be identical.
+
+## 10. How to work with Aanya and ChatGPT
 
 For every significant change:
 

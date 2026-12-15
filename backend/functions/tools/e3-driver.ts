@@ -1,21 +1,17 @@
-/**
- * E3 trial driver (XVII). Sends N high-priority test pushes, one at a time, to ONE
- * responder phone in a DEMO household, and preserves the raw record of every trial.
- *
- * It runs on Aanya's laptop with the Admin SDK, using Application Default Credentials
- * (`gcloud auth application-default login`): no service-account key file is created,
- * stored or committed.
- *
- *   Dry run against the emulators (sends nothing):
- *     firebase emulators:exec --only firestore --project demo-soswitch \
- *       "node lib/tools/e3-driver.js --dry-run --household H --target U --n 3 --interval-s 1 --settle-s 1 --out /tmp/x"
- *
- *   Real run (only after Aanya approves real notification tests):
- *     node lib/tools/e3-driver.js --project PROJECT --household H --target U --n 50 \
- *       --interval-s 60 --settle-s 1200 --out ~/Desktop/SOSwitch-Evidence/<date>-e3-run1 --confirm-real-sends
- *
- * Protocol and analysis: docs/experiments/e3-protocol.md, backend/e3/analyse_e3.py.
- */
+// sends n high priority test pushes one at a time to one responder phone in a demo
+// household and keeps the raw record of every trial. it runs on the laptop with application
+// default credentials from gcloud auth application-default login, so no service account key
+// is ever created or committed
+//
+//   dry run against the emulators, which sends nothing
+//     firebase emulators:exec --only firestore --project demo-soswitch \
+//       "node lib/tools/e3-driver.js --dry-run --household H --target U --n 3 --interval-s 1 --settle-s 1 --out /tmp/x"
+//
+//   real run, only after real notification tests are approved
+//     node lib/tools/e3-driver.js --project PROJECT --household H --target U --n 50 \
+//       --interval-s 60 --settle-s 1200 --out ~/Desktop/SOSwitch-Evidence/<date>-e3-run1 --confirm-real-sends
+//
+// the protocol is docs/experiments/e3-protocol.md and the analysis backend/e3/analyse_e3.py
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync, appendFileSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";

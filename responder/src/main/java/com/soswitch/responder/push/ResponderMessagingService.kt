@@ -8,15 +8,10 @@ import com.google.firebase.messaging.RemoteMessage
 import com.soswitch.responder.ResponderState
 import com.soswitch.responder.work.ReceiptWorker
 
-/**
- * Receives every SOSwitch push (data-only, high priority: backend transport.ts).
- *
- * Order, per architecture VIII.5: capture the receipt time, QUEUE the delivery receipt,
- * then post the notification. If posting fails or the process dies, the delivery is
- * still reported. The receipt goes through WorkManager, which survives process death and
- * retries when the network returns, because in Doze the network may not be available
- * at the moment the push arrives.
- */
+// following part VIII.5 the receipt time is captured and the delivery receipt queued before
+// the notification is posted, so the delivery is reported even if posting fails or the
+// process dies. WorkManager survives process death and waits for the network, which doze
+// may hold back when the push arrives
 class ResponderMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {

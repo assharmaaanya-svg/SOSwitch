@@ -1,20 +1,13 @@
 package com.soswitch.responder.push
 
-/**
- * A push from the SOSwitch backend, schema "push/1" (backend/functions/src/notify.ts and
- * services/e3.ts). Every field arrives as a string, because FCM data messages carry only
- * strings.
- *
- * Parsing is strict: an unknown kind, a missing field or a malformed number gives
- * [Unreadable], never a guessed alert. An unreadable message is still shown to the user
- * (see [NotificationPlan]), because a high-priority push the app cannot read may still be
- * an emergency sent by a newer backend.
- */
+// a push in the push/1 format from notify.ts and e3.ts. fcm data messages carry only
+// strings, and parsing is strict so an unknown kind or a bad field gives Unreadable and never
+// a guessed alert
 sealed class PushMessage {
     abstract val householdId: String
     abstract val title: String
     abstract val body: String
-    /** Server time of dispatch. Metadata only: never subtracted from a phone clock. */
+    // server dispatch time, kept as metadata and never subtracted from a phone clock
     abstract val sentAtMs: Long
 
     data class IncidentAlert(
@@ -27,7 +20,7 @@ sealed class PushMessage {
         override val title: String, override val body: String, override val sentAtMs: Long,
     ) : PushMessage()
 
-    /** Coverage, circle changes and help-status messages: informational, never alerts. */
+    // coverage, circle changes and help status, which are informational and never alerts
     data class Info(
         val kind: String, override val householdId: String, val incidentId: String?,
         override val title: String, override val body: String, override val sentAtMs: Long,

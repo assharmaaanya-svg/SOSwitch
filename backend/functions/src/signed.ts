@@ -3,24 +3,18 @@ import { invalid, denied } from "./errors";
 import { LIMITS } from "./config";
 import { obj, str } from "./validate";
 
-/**
- * Device-signed messages.
- *
- * A device proves which device it is by signing with a P-256 key that never leaves it
- * (the Android Keystore), whose public half was registered with the household. The device
- * sends the EXACT bytes it signed, base64-encoded, and the server verifies those bytes
- * before parsing them. Nothing is re-serialised, so the Kotlin and TypeScript sides never
- * have to agree on how to canonicalise JSON -- a classic source of signatures that verify
- * on one side and not the other.
- *
- * The payload names its own householdId and deviceId, so a signature captured from one
- * device cannot be replayed as another. Replay of the SAME message is handled by the
- * callers: incident reports are idempotent by ID, heartbeats by a rising sequence number.
- */
+// a device proves which device it is by signing with a p-256 key that never leaves the
+// android keystore. it sends the exact bytes it signed and the server verifies them before
+// parsing, so kotlin and typescript never have to agree on how to serialise json, which is a
+// common reason signatures verify on one side and not the other
+//
+// the payload names its own household and device so a signature cannot be replayed as
+// another device. replaying the same message is handled by callers, since reports are
+// idempotent and heartbeat sequence numbers must rise
 
 export interface SignedEnvelope {
-  payload: string; // base64 of UTF-8 JSON
-  sig: string;     // base64 of a DER-encoded ECDSA signature, SHA-256
+  payload: string; // base64 of utf-8 json
+  sig: string;     // base64 der ecdsa signature over sha-256
 }
 
 export function envelope(v: unknown): SignedEnvelope {
@@ -36,7 +30,7 @@ function strictBase64(s: string, name: string): Buffer {
   return Buffer.from(s, "base64");
 }
 
-/** Parse WITHOUT trusting: used only to find which device key to verify against. */
+// parsed without trusting it, only to find which device key to check against
 export function unverifiedPayload(env: SignedEnvelope): { bytes: Buffer; json: unknown } {
   const bytes = strictBase64(env.payload, "payload");
   if (bytes.length > LIMITS.maxPayloadBytes) throw invalid("payload too large.");
@@ -49,7 +43,6 @@ export function unverifiedPayload(env: SignedEnvelope): { bytes: Buffer; json: u
   return { bytes, json };
 }
 
-/** Accept only an EC P-256 public key in SPKI DER form. */
 export function parseDevicePublicKey(spkiBase64: string): KeyObject {
   let key: KeyObject;
   try {

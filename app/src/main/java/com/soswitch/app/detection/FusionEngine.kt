@@ -16,7 +16,6 @@ object FusionEngine {
             require(it.logLikelihoodRatio.isFinite())
         }
 
-        // Keep the latest evidence from each source.
         val latestEvidence = evidence
             .groupBy { it.group to it.source }
             .values

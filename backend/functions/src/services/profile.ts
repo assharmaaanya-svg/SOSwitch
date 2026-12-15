@@ -7,17 +7,11 @@ import { LIMITS } from "../config";
 import { OPEN_STATES } from "../model";
 import { audit, nowTs } from "../util";
 
-/**
- * The restricted profile: address, access notes, medical notes (XII.2 private/profile).
- *
- * Clients can never read it from Firestore directly; the rules deny it outright. It is
- * read only through readProfile, which allows:
- *   - the protected person and admins, at any time;
- *   - a responder, only while an incident is open AND only if that responder was alerted
- *     to it or answered it.
- * Every read is written to the audit trail (XIII.3), including who read it and for
- * which incident. The audit never records the contents.
- */
+// the restricted profile holds the address, access notes and medical notes. the rules deny
+// any direct read, so it is only reachable through readProfile, which lets the protected
+// person and admins read it at any time and lets a responder read it only while an incident
+// is open and only if they were alerted to it or answered it. every read is audited with who
+// and which incident but never the contents
 const FIELDS = ["address", "accessNotes", "medicalNotes"] as const;
 
 export async function setProfile(deps: Deps, caller: Caller | undefined, raw: unknown) {

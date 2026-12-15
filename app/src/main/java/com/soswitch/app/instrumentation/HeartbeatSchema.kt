@@ -1,62 +1,44 @@
 package com.soswitch.app.instrumentation
 
-/**
- * Schema version 3 of the monitoring log, and the pure functions that build its rows.
- *
- * WHY THERE IS A VERSION AT ALL. Experiment 006 recorded zero deep sleep and 100%
- * heartbeat completeness, yet could not establish whether the wake lock was held, whether
- * the screen was on, or whether the device was on a cable. The result was unattributable.
- * Version 3 records the test condition as MEASUREMENT rather than leaving it to inference.
- *
- * HISTORICAL FILES ARE NOT TOUCHED. Generations 1 (4 columns) and 2 (7 columns) remain
- * readable exactly as written; see tools/analyse_heartbeats.py, which dispatches on the
- * presence of the `schema_version` column and otherwise on column count. Each session
- * writes its own UUID-named file, so no file ever mixes generations.
- *
- * MISSING IS NOT ZERO. Every field that can be unavailable is nullable, and a null is
- * written as an EMPTY FIELD, never as 0 or false. `device_idle` is empty on a device whose
- * platform cannot report it; that is different from reporting "not idle". A reader that
- * treats empty as zero would convert "we do not know" into "the answer is no", which is the
- * exact error that made Experiment 006 look better than it was.
- *
- * UNITS. Durations in milliseconds unless the name says otherwise. Sensor interval
- * statistics are in NANOSECONDS, stored exactly as `SensorEvent.timestamp` reports them,
- * with no conversion, so nothing is lost before analysis.
- */
+// this defines the monitoring log format and the small functions that build its rows
+//
+// experiment 006 recorded no deep sleep and complete heartbeats but could not say whether
+// the wake lock was held or whether the screen was on or the phone was charging, so its
+// result could not be attributed to anything. the versioned schema records those conditions
+// directly instead of leaving them to guesswork
+//
+// older files with 4 or 7 columns are never rewritten. each session writes its own file so
+// no file mixes formats, and tools/analyse_heartbeats.py reads every generation
+//
+// a measurement we could not take is written as an empty field and never as 0 or false,
+// because treating unknown as no is the mistake that made experiment 006 look better than
+// it was
+//
+// durations are in milliseconds unless the column name says otherwise. sensor intervals stay
+// in nanoseconds exactly as SensorEvent.timestamp reports them so nothing is lost before
+// analysis
 object HeartbeatSchema {
 
-    /**
-     * Version 4, 12 December 2026. Version 3 had one defect, found on the device within
-     * minutes of first use: its `requested_delay_us` column stored
-     * `SensorManager.SENSOR_DELAY_GAME`, whose value is the MODE CONSTANT 1, not a
-     * duration in microseconds. A column named `_us` holding an enum ordinal would
-     * mislead any analysis that took the name at face value.
-     *
-     * Version 4 splits them: `requested_delay_mode` holds the constant, and
-     * `requested_delay_us` holds the documented microsecond period for that mode. The
-     * version is bumped rather than the meaning of a v3 column being quietly changed,
-     * because a schema version has to mean a fixed thing. Only one throwaway diagnostic
-     * file was ever written as v3; it remains correctly interpretable, and
-     * tools/analyse_heartbeats.py knows about the quirk.
-     */
+    // version 3 stored the SENSOR_DELAY_GAME mode constant in a column called
+    // requested_delay_us, which reads like a 1 microsecond request. version 4 keeps the mode
+    // and the documented period in separate columns. the number was bumped instead of
+    // quietly changing what a v3 column means, because a schema version should always mean
+    // the same thing
     const val SCHEMA_VERSION = 4
 
-    /**
-     * `schema_version` is deliberately FIRST so a reader can branch before parsing
-     * anything else.
-     */
+    // schema_version comes first so a reader can tell the format before parsing anything else
     val HEARTBEAT_COLUMNS = listOf(
         // identity
         "schema_version", "session_id", "session_label", "app_version", "boot_id",
         // when
         "wall_timestamp", "heartbeat", "uptime_seconds",
-        // the dual clock, retained from generation 2. isHeld says the lock was REQUESTED
-        // and not released; only these three say whether the CPU actually stayed awake.
+        // isHeld only says the lock was requested and not released, so these three clocks
+        // are what show whether the cpu really stayed awake
         "elapsed_ms", "awake_ms", "sleep_ms",
-        // heartbeat scheduling: did the handler run when it was supposed to?
+        // whether the handler ran when it was supposed to
         "hb_expected_ms", "hb_actual_ms", "hb_delay_ms",
-        // wake lock: requested state is the experiment's independent variable; held state
-        // is what the framework reports back. They are different questions.
+        // what the experiment asked for and what the framework reports back are different
+        // questions so both are kept
         "lock_requested", "lock_held", "lock_acquired_at_ms", "lock_released_at_ms",
         // power environment
         "screen_on", "charging", "battery_pct", "power_save", "device_idle",
@@ -70,11 +52,8 @@ object HeartbeatSchema {
 
     val HEARTBEAT_HEADER = HEARTBEAT_COLUMNS.joinToString(",")
 
-    /**
-     * Transitions are logged as they happen, in their own file. A 60-second snapshot can
-     * miss a screen that came on and went off again between heartbeats, which would leave
-     * the run looking clean while the condition was broken.
-     */
+    // transitions get their own file and are written as they happen, because a screen that
+    // turns on and off between two heartbeats would otherwise leave no trace
     val TRANSITION_COLUMNS = listOf(
         "schema_version", "session_id", "session_label",
         "event_seq", "wall_timestamp", "elapsed_ms", "transition", "value"
@@ -85,33 +64,25 @@ object HeartbeatSchema {
     const val DEFAULT_SESSION_LABEL = "unlabelled"
     const val MAX_LABEL_LENGTH = 32
 
-    /** An unavailable measurement. Distinct from "0" and from "false". */
+    // an unavailable measurement, which is different from 0 and from false
     const val MISSING = ""
 
-    /** Writes a boolean as 1/0, and an unknown as [MISSING]. */
     fun flag(value: Boolean?): String = when (value) {
         true -> "1"
         false -> "0"
         null -> MISSING
     }
 
-    /** Writes a number, or [MISSING] when it was not measured. */
     fun number(value: Long?): String = value?.toString() ?: MISSING
 
     fun number(value: Int?): String = value?.toString() ?: MISSING
 
-    /**
-     * Keeps a value safe inside a comma-separated field. A comma or newline would shift
-     * every column after it and silently corrupt the file.
-     */
+    // a stray comma or newline would shift every later column and quietly corrupt the file
     fun field(value: String?): String =
         value?.filter { it != ',' && it != '\n' && it != '\r' && it != '"' } ?: MISSING
 
-    /**
-     * Restricts an experiment label to characters that cannot disturb the CSV, and bounds
-     * its length. An empty or absent label becomes [DEFAULT_SESSION_LABEL] rather than an
-     * empty field, because "which experiment is this" should never be silently blank.
-     */
+    // a missing label becomes unlabelled rather than blank so a file never hides which
+    // experiment it belongs to
     fun sanitiseLabel(raw: String?): String {
         val cleaned = raw
             ?.filter { it.isLetterOrDigit() || it == '-' || it == '_' }
@@ -121,16 +92,10 @@ object HeartbeatSchema {
         return cleaned.ifEmpty { DEFAULT_SESSION_LABEL }
     }
 
-    /**
-     * Identifies the boot the session belongs to, as approximate boot wall-clock time:
-     * `currentTimeMillis - elapsedRealtime`, quantised to [quantumMillis].
-     *
-     * CAVEAT, and it matters for interpretation: this is derived from the WALL clock, so
-     * setting the clock or an NTP correction changes it without a reboot. It is therefore
-     * a hint, not proof. The reliable reboot signal is `elapsed_ms` against
-     * `hb_actual_ms`: monotonic time since boot cannot decrease without one. Both are
-     * recorded so a reader can cross-check rather than trust either alone.
-     */
+    // this approximates when the phone booted as wall time minus time since boot. it comes
+    // from the wall clock so a clock change can alter it without a reboot, which makes it a
+    // hint. the reliable sign of a reboot is elapsed time going backwards, and both are
+    // recorded so neither has to be trusted alone
     fun bootIdentifier(
         currentTimeMillis: Long,
         elapsedRealtimeMillis: Long,
@@ -140,36 +105,21 @@ object HeartbeatSchema {
         return Math.floorDiv(currentTimeMillis - elapsedRealtimeMillis, quantumMillis)
     }
 
-    /**
-     * The nominal sampling period, in microseconds, for one of SensorManager's four
-     * delay MODE constants.
-     *
-     * These are the periods the platform documents for each mode. They are what was
-     * REQUESTED, not what was delivered: the rate is a hint, the accelerometer is shared
-     * between clients, and the hardware delivers at the fastest rate any client asked
-     * for. Experiment 006 showed delivery at roughly 90 Hz against a 50 Hz request, so
-     * the requested period must never be read as the achieved one. The achieved intervals
-     * are the `sensor_dt_*` columns.
-     *
-     * Returns null for an unrecognised constant, since an unknown mode has no documented
-     * period and inventing one would be worse than recording that it is unknown.
-     */
+    // these are the documented periods for each delay mode and describe what was requested,
+    // not what arrived. the accelerometer is shared and runs at the fastest rate any app asks
+    // for, and experiment 006 saw about 90 Hz against a 50 Hz request, so the achieved
+    // intervals live in the sensor_dt columns. an unknown mode returns null rather than an
+    // invented period
     fun requestedDelayMicroseconds(modeConstant: Int): Int? = when (modeConstant) {
-        0 -> 0          // SENSOR_DELAY_FASTEST: as fast as the sensor supplies
+        0 -> 0          // SENSOR_DELAY_FASTEST
         1 -> 20_000     // SENSOR_DELAY_GAME
         2 -> 66_667     // SENSOR_DELAY_UI
         3 -> 200_000    // SENSOR_DELAY_NORMAL
         else -> null
     }
 
-    /**
-     * How late the heartbeat ran, in milliseconds. Negative values are clamped to zero:
-     * the handler cannot genuinely run early, so a negative figure is clock noise and
-     * reporting it as a negative delay would be misleading.
-     *
-     * Returns null when the expected time is unknown, which is the case for the first
-     * heartbeat of a session, since nothing was scheduled before it.
-     */
+    // the handler cannot really run early so a negative delay is clock noise and is clamped to
+    // zero. the first heartbeat has nothing scheduled before it so its delay is unknown
     fun schedulingDelayMs(expectedMillis: Long?, actualMillis: Long): Long? {
         if (expectedMillis == null) return null
         return (actualMillis - expectedMillis).coerceAtLeast(0L)

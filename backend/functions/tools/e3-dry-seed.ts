@@ -1,7 +1,5 @@
-/**
- * Seeds one SYNTHETIC demo household into the EMULATOR for an E3 dry run. Refuses to run
- * anywhere else.
- */
+// seeds one synthetic demo household into the emulator for an e3 dry run and refuses to run
+// anywhere else
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
 

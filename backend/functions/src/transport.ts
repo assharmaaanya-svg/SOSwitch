@@ -1,18 +1,12 @@
 import type { Messaging } from "firebase-admin/messaging";
 
-/**
- * How a push leaves the backend. Injectable, so that dispatch behaviour can be tested
- * without sending a real emergency message to anyone.
- *
- * A transport reports what FCM SAID, per token: accepted (with FCM's message ID) or
- * rejected (with its error code). Acceptance by FCM is NOT delivery to a phone: it means
- * Google's servers took the message. Delivery is known only from the device's own
- * receipt. Nothing in this file can observe delivery.
- */
+// the transport is injectable so dispatch can be tested without messaging anyone. it reports
+// what fcm said for each token, and fcm accepting a message only means google's servers took
+// it. delivery is only known from the phone's own receipt, which nothing here can observe
 
 export interface OutboundPush {
   tokens: string[];
-  /** Data-only message. Every value is a string, as FCM requires. */
+  // fcm requires every value to be a string
   data: Record<string, string>;
   ttlMs: number;
 }
@@ -22,7 +16,7 @@ export interface TokenResult {
   accepted: boolean;
   messageId?: string;
   errorCode?: string;
-  /** True when FCM says the token will never work again and should be removed. */
+  // true when fcm says the token will never work again
   tokenDead?: boolean;
 }
 
@@ -36,14 +30,10 @@ const DEAD_TOKEN_CODES = new Set([
   "messaging/invalid-registration-token",
 ]);
 
-/**
- * Real FCM, high priority (VIII.5). DATA-ONLY on purpose: with a `notification` block,
- * Android displays the message itself while the app is in the background and the app's
- * onMessageReceived never runs -- so the app could not write its delivery receipt first,
- * as VIII.5 requires. The app is therefore responsible for posting the visible
- * notification for every high-priority message, which Android expects of high-priority
- * senders.
- */
+// real fcm at high priority as VIII.5 asks. messages are data only because a notification
+// block makes android show the message itself in the background without calling the app, so
+// the app could not record its delivery receipt first. the app therefore posts the visible
+// notification for every high priority message, which android expects of such senders
 export class FcmTransport implements NotificationTransport {
   readonly name = "fcm";
   constructor(private readonly messaging: Messaging) {}
@@ -65,11 +55,10 @@ export class FcmTransport implements NotificationTransport {
   }
 }
 
-/** Records every push and accepts it, or applies a scripted outcome per token. For tests. */
+// for tests, records every push and accepts it unless a token has a scripted outcome
 export class RecordingTransport implements NotificationTransport {
   readonly name = "recording";
   readonly sent: OutboundPush[] = [];
-  /** token -> outcome; tokens not listed are accepted. */
   readonly outcomes = new Map<string, "reject" | "dead" | "throw">();
   private seq = 0;
 
@@ -93,10 +82,8 @@ export class RecordingTransport implements NotificationTransport {
   }
 }
 
-/**
- * Used in the emulator: logs, accepts nothing, sends nothing. A message it handles is
- * reported as NOT accepted, so no code path can mistake an emulator run for delivery.
- */
+// in the emulator nothing is sent and every message is reported as not accepted, so no run
+// can be mistaken for delivery
 export class LogOnlyTransport implements NotificationTransport {
   readonly name = "log-only";
   constructor(private readonly log: (m: string) => void = console.log) {}

@@ -17,11 +17,9 @@
         android:theme="@style/Theme.SOSwitch">
 
         <!--
-            launchMode singleTop so a re-launch is delivered to the EXISTING instance
-            through onNewIntent, which calls setIntent, rather than stacking a second
-            instance. Combined with the single-use consumption of the experiment extras
-            in MainActivity, this is what stops one experiment arm's wake-lock
-            configuration from silently surviving into the next.
+            singleTop sends a relaunch to the running instance through onNewIntent, and
+            together with single use extras this stops one experiment arm's wake lock
+            setting from carrying into the next
         -->
         <activity
             android:name=".MainActivity"

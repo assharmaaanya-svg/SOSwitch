@@ -1,19 +1,15 @@
 package com.soswitch.responder.push
 
-/**
- * What notification a push must produce. Pure, so it is tested on the laptop.
- *
- * Architecture VIII.5: a high-priority FCM message must ALWAYS produce a visible
- * notification. Every push the backend sends is high priority, so every message,
- * including an unreadable one, maps to a notification here; there is no "ignore".
- */
+// part VIII.5 says a high priority push must always produce a visible notification, and
+// every push the backend sends is high priority, so every message maps to one here,
+// including one the app cannot read
 data class NotificationSpec(
     val channel: String,
-    /** Stable per incident, so an update replaces the alert instead of stacking. */
+    // one id per incident so an update replaces the alert instead of stacking another
     val notificationId: Int,
     val title: String,
     val body: String,
-    /** Alerts use the alarm category so Do Not Disturb settings can let them through. */
+    // the alarm category lets do not disturb settings allow alerts through
     val isAlert: Boolean,
 )
 
@@ -28,14 +24,14 @@ object NotificationPlan {
             NotificationSpec(CHANNEL_UPDATES, idFor("incident:${m.incidentId}"), m.title, m.body, isAlert = false)
         is PushMessage.Info ->
             NotificationSpec(CHANNEL_UPDATES, idFor("${m.kind}:${m.householdId}:${m.incidentId}"), m.title, m.body, isAlert = false)
-        // A delivery test must look like the real thing to be a valid test of it.
+        // a delivery test has to look like a real alert to test the real path
         is PushMessage.DeliveryTest ->
             NotificationSpec(CHANNEL_ALERTS, idFor("e3:${m.trialId}"), m.title, m.body, isAlert = true)
-        // Shown on the alert channel: if it was an alert, it must not be missed.
+        // an unreadable push might be an alert from a newer backend so it uses the alert channel
         is PushMessage.Unreadable ->
             NotificationSpec(CHANNEL_ALERTS, idFor("unreadable"), m.title, m.body, isAlert = true)
     }
 
-    /** Non-negative and stable across process restarts (String.hashCode is specified). */
+    // String.hashCode is specified, so this stays the same across process restarts
     fun idFor(key: String): Int = key.hashCode() and 0x7fffffff
 }

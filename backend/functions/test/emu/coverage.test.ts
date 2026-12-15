@@ -10,10 +10,8 @@ const beat = (d: TestDeps, h: Household, seq: number, over = {}) =>
   dev.heartbeat(d, { uid: h.person }, signed(hb(h, seq, over), h.device.privateKey));
 const device = async (d: TestDeps, h: Household) => (await paths.device(d.db, h.hid, h.device.did).get()).data()!;
 
-/**
- * The watchdog scans every household in the emulator, including other tests' fixtures,
- * so these tests assert on their own household's device rather than on global counts.
- */
+// the watchdog scans every household in the emulator, including other tests' fixtures, so
+// these tests check their own device rather than global counts
 
 test("heartbeats: signed, sequence must rise, a replay or out-of-order beat changes nothing", async () => {
   const d = makeDeps();
@@ -119,7 +117,7 @@ test("a revoked device is no longer watched and can no longer send", async () =>
   await rejectsWith(beat(d, h, 1), "permission-denied");
 });
 
-// ------------------------------------------------------------------ E3 services
+// e3 services
 
 test("E3: a trial is written before it is sent, is demo-only, and is never re-sent under its ID", async () => {
   const d = makeDeps();

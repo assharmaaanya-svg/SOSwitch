@@ -9,14 +9,9 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.soswitch.responder.R
 
-/**
- * Posts the notification a [NotificationSpec] describes and reports honestly whether it
- * could. "Posted" means handed to Android with notifications allowed; it does not mean a
- * person saw it.
- *
- * No tap action yet: opening an alert needs the alert screen, which waits for Aanya's
- * sketch. Until then the "opened" receipt cannot be produced, and is not faked.
- */
+// posted means handed to android with notifications allowed and says nothing about whether
+// anyone saw it. there is no tap action yet because opening an alert needs the alert screen,
+// so the opened receipt is never produced rather than faked
 object Notifier {
     fun post(context: Context, spec: NotificationSpec): Boolean {
         val nm = NotificationManagerCompat.from(context)

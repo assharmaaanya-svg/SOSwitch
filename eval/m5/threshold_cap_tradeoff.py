@@ -112,10 +112,8 @@ for fam in FAMILIES:
                   f"{dm:9.1f} {d9:9.1f} | {bind:9.1%} | {168*em:9.2f}")
         print("-" * len(hdr))
 
-# =====================================================================
-# Part C -- tail resolution. Why neither a cap nor a better estimator
-# can deliver a 1% target from a quarter of data.
-# =====================================================================
+# part C shows why neither a cap nor a better estimator can reach a 1% target from a
+# quarter of data
 print()
 print("C. Tail resolution: the smallest exceedance probability n observations can")
 print("   resolve without a shape assumption is about 1/(n+1).")

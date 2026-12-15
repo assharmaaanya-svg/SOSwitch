@@ -1,16 +1,12 @@
 #!/bin/bash
-# Source this before running backend commands:  . backend/scripts/env.sh
+# source this before running backend commands with  . backend/scripts/env.sh
 #
-# It changes nothing permanently. It puts a Node 22 runtime and a Java 21+ runtime on
-# PATH for the current shell only, and only when suitable ones are not already there.
-#
-#   Node 22  -- the newest Cloud Functions runtime Firebase supports (checked against
-#               firebase.google.com/docs/functions/manage-functions, 15 December 2026).
-#               On the development laptop it is the official nodejs.org binary,
-#               SHA-256-verified, unpacked under $HOME/.local/node. Override with
-#               SOSWITCH_NODE_HOME.
-#   Java 21+ -- needed by the Firestore emulator. The JDK bundled with Android Studio is
-#               used when the system java is older. Override with JAVA_HOME.
+# it changes nothing permanently and only adds node 22 and java 21 or newer to the path of
+# the current shell when suitable versions are missing. node 22 is the newest runtime cloud
+# functions supports and on this laptop it is the checksum verified nodejs.org build under
+# $HOME/.local/node, which SOSWITCH_NODE_HOME overrides. the firestore emulator needs java,
+# and android studio's bundled jdk is used when the system one is older, which JAVA_HOME
+# overrides
 
 _node_ok() { command -v node >/dev/null 2>&1 && node -e 'process.exit(+process.versions.node.split(".")[0]===22?0:1)'; }
 if ! _node_ok; then

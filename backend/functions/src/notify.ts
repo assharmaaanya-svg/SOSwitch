@@ -5,13 +5,9 @@ import type { TokenResult } from "./transport";
 import { paths } from "./paths";
 import { listMembers, protectedPerson, Membership } from "./authz";
 
-/**
- * Sending pushes, and recording honestly what happened to them.
- *
- * Push payloads carry no medical notes, no address, no evidence and no scores (XIII.3:
- * "the payload says only 'X may need help'"). Details are fetched by the responder app
- * after the alert is opened. In demo mode every text starts with [TEST] (X.5).
- */
+// pushes carry no medical notes, address, evidence or scores, only that someone may need
+// help, and the responder app fetches details after opening the alert. in demo mode every
+// text starts with [TEST]
 
 export async function tokensOf(deps: Deps, hid: string, uid: string): Promise<string[]> {
   const snap = await paths.tokens(deps.db, hid, uid).get();
@@ -50,17 +46,10 @@ export interface PushOutcome {
   transportFailed: boolean;
 }
 
-/**
- * Push one message to each member in `uids`. When `iid` is given, the attempt is
- * recorded on that incident's deliveries/{uid}: dispatchedAt is set by the backend at the
- * moment it hands the message to the transport; fcmAcceptedAt only if FCM accepted it for
- * at least one token. A member with no registered token is recorded as unreachable
- * rather than silently skipped.
- *
- * A transport that THROWS (an outage) is recorded and then rethrown, so that the trigger
- * or task that called this is retried by the platform: for an emergency alert, a
- * duplicate push is less harmful than none.
- */
+// dispatchedAt is set when the message is handed to the transport and fcmAcceptedAt only if
+// fcm took it for at least one token. a member with no token is recorded as unreachable
+// rather than skipped. a transport that throws is recorded and the error rethrown so the
+// platform retries, because for an emergency a duplicate push does less harm than none
 export async function pushToMembers(
   deps: Deps, hid: string, uids: string[], kind: PushKind,
   fields: { title: string; body: string; iid?: string; extra?: Record<string, string> },

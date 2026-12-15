@@ -1,11 +1,6 @@
-/**
- * Cloud Functions entry points (2nd gen). Each is a thin wrapper: authentication comes
- * from the verified Firebase ID token in the request, and everything else happens in a
- * service function that tests call directly.
- *
- * NOTHING HERE HAS BEEN DEPLOYED. Deployment needs a real Firebase project on the Blaze
- * (pay-as-you-go) plan, which is Aanya's decision (docs/decisions/0012).
- */
+// each function is a thin wrapper. identity comes from the verified firebase id token and
+// everything else happens in service functions that the tests call directly. nothing has
+// been deployed
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
@@ -28,8 +23,7 @@ import * as e3 from "./services/e3";
 
 initializeApp();
 
-// Caps runaway cost: no function scales past this many instances. The region is a
-// pending decision (0012): the default is us-central1 until Aanya chooses.
+// limiting instances caps runaway cost. the region stays at the default until one is chosen
 setGlobalOptions({ maxInstances: 5 });
 
 const emulated = process.env.FUNCTIONS_EMULATOR === "true";
@@ -42,8 +36,7 @@ function deps(): Deps {
     db,
     clock: systemClock,
     config: DEFAULT_CONFIG,
-    // In the emulator nothing is ever sent, and the log-only transport reports every
-    // message as NOT accepted, so no emulator run can be mistaken for delivery.
+    // the emulator never sends anything and reports every message as not accepted
     transport: emulated ? new LogOnlyTransport() : new FcmTransport(getMessaging()),
     scheduler: emulated
       ? new RecordingScheduler()
@@ -83,7 +76,7 @@ export const readProfile = callable(prof.readProfile);
 export const e3Receipt = callable(e3.trialReceipt);
 export const timeSync = callable((d, c) => e3.timeSync(d, c));
 
-/** fanOut (XII.3): fires on every incident write and sends only what is owed. */
+// runs on every incident write and only sends what is owed
 export const fanOut = onDocumentWritten(
   { document: "households/{hid}/incidents/{iid}", retry: true },
   async (event) => {
@@ -93,7 +86,7 @@ export const fanOut = onDocumentWritten(
   },
 );
 
-/** escalate (XII.3): one per-incident timer firing. Cloud Tasks retries a failure. */
+// one timer firing, which cloud tasks retries on failure
 export const escalationTask = onTaskDispatched<EscalationTask>(
   { retryConfig: { maxAttempts: 5, minBackoffSeconds: 5 }, rateLimits: { maxConcurrentDispatches: 20 } },
   async (req) => {
@@ -101,7 +94,6 @@ export const escalationTask = onTaskDispatched<EscalationTask>(
   },
 );
 
-/** watchdog (XII.3): every minute. */
 export const watchdog = onSchedule({ schedule: "every 1 minutes" }, async () => {
   await dev.watchdog(deps());
 });

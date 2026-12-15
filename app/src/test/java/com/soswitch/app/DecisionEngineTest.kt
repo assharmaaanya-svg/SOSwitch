@@ -90,9 +90,8 @@ class DecisionEngineTest {
     @Test
     fun defaultThresholdsAreTheIllustrativeArchitectureValues() {
 
-        // Pinned so a change is deliberate and reviewed. 2.5 is the illustrative
-        // theta_check of architecture Part VI.5 and is UNCALIBRATED: the real value
-        // comes from the Part VI.6 step 3 procedure on validation data.
+        // 2.5 is the uncalibrated illustrative threshold from part VI.5, pinned so any
+        // change is deliberate
         val defaults = DecisionConfig()
 
         assertEquals(2.0, defaults.observationThreshold, 0.0)
@@ -102,11 +101,9 @@ class DecisionEngineTest {
     @Test
     fun theControllerUsesTheSameThresholdsAsAStandaloneEvaluation() {
 
-        // Regression guard for docs/decisions/0003. Before 12 Dec 2026 the standalone
-        // default was 5.0 while DetectionController passed 2.5, so identical evidence
-        // produced different decisions depending on the caller. A score between the
-        // two values is the case that exposed it.
-        val score = 2.943858733037882   // architecture Part VI.5 Example 1 at t = 45 s
+        // decision 0003 fixed a default of 5.0 that disagreed with the controller's 2.5, and a
+        // score between the two is what exposed it
+        val score = 2.943858733037882   // example 1 of part VI.5 at 45 s
 
         assertEquals(
             Decision.INITIATE_CHECK_IN,
@@ -116,8 +113,7 @@ class DecisionEngineTest {
         val controller = com.soswitch.app.detection.DetectionController()
         val result = controller.evaluate(0L)
 
-        // An empty store scores zero, so this only asserts the controller is wired to
-        // the shared config and reaches the same branch for the same score.
+        // an empty store scores zero, so this only checks the controller uses the shared config
         assertEquals(Decision.CONTINUE_MONITORING, result.decision)
         assertEquals(
             Decision.INITIATE_CHECK_IN,

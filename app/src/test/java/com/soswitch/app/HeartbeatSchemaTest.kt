@@ -8,17 +8,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Schema version 3 of the monitoring log.
- *
- * The central property under test is that an UNAVAILABLE measurement is distinguishable
- * from a false or zero one. Experiment 006 was inconclusive partly because the schema
- * could not express "we did not measure this", so a reader had no way to tell an unknown
- * from a negative. These tests pin that distinction.
- */
+// the key property is that a missing measurement can be told apart from false or zero,
+// which experiment 006 could not express
 class HeartbeatSchemaTest {
 
-    // ---- missing is not zero, and not false --------------------------------------
+    // missing is neither zero nor false
 
     @Test
     fun anUnavailableBooleanIsAnEmptyFieldNotZero() {
@@ -41,15 +35,13 @@ class HeartbeatSchemaTest {
         assertTrue("unknown must not read as false", unknown != HeartbeatSchema.flag(false))
         assertTrue("unknown must not read as zero", unknown != HeartbeatSchema.number(0L))
 
-        // "false" and "zero" DO share the encoding "0", and that is fine: they can only
-        // ever appear in different, differently-typed columns -- screen_on is a flag,
-        // battery_pct is a count -- so no reader has to tell them apart. The requirement
-        // is that NEITHER is confusable with "not measured", which is what this asserts.
+        // false and zero share the encoding 0, which is fine because they never appear in the
+        // same column. what matters is that neither looks like not measured
         assertEquals("0", HeartbeatSchema.flag(false))
         assertEquals("0", HeartbeatSchema.number(0L))
     }
 
-    // ---- CSV safety ---------------------------------------------------------------
+    // csv safety
 
     @Test
     fun commasAndNewlinesAreStrippedSoColumnsCannotShift() {
@@ -64,7 +56,7 @@ class HeartbeatSchemaTest {
         assertEquals("", HeartbeatSchema.field(null))
     }
 
-    // ---- experiment label ----------------------------------------------------------
+    // experiment label
 
     @Test
     fun aLabelIsReducedToCharactersThatCannotDisturbTheCsv() {
@@ -86,11 +78,11 @@ class HeartbeatSchemaTest {
             HeartbeatSchema.sanitiseLabel(long).length)
     }
 
-    // ---- boot identifier -----------------------------------------------------------
+    // boot identifier
 
     @Test
     fun theBootIdentifierIsBootWallTimeQuantisedToTheSecond() {
-        // 1 700 000 000 000 now, 5 000 000 ms since boot -> booted at 1 699 995 000 000
+        // 5 000 000 ms after boot at 1 700 000 000 000 means it booted at 1 699 995 000 000
         assertEquals(
             1_699_995_000L,
             HeartbeatSchema.bootIdentifier(1_700_000_000_000L, 5_000_000L)
@@ -107,18 +99,18 @@ class HeartbeatSchemaTest {
     @Test
     fun theBootIdentifierChangesAfterAReboot() {
         val before = HeartbeatSchema.bootIdentifier(1_700_000_000_000L, 5_000_000L)
-        // Rebooted: wall clock moved on, monotonic time restarted near zero.
+        // after a reboot the wall clock moves on while monotonic time starts again near zero
         val after = HeartbeatSchema.bootIdentifier(1_700_000_100_000L, 1_000L)
         assertTrue("a reboot must change the identifier", before != after)
     }
 
     @Test
     fun theBootIdentifierDoesNotCrashOnClocksBeforeTheEpoch() {
-        // floorDiv, not integer division, so a negative difference still floors sanely.
+        // floorDiv keeps a negative difference rounding down
         assertEquals(-2L, HeartbeatSchema.bootIdentifier(-1_500L, 0L, 1000L))
     }
 
-    // ---- heartbeat scheduling delay --------------------------------------------------
+    // heartbeat scheduling delay
 
     @Test
     fun theFirstHeartbeatHasNoExpectedTimeSoItsDelayIsUnmeasured() {
@@ -137,18 +129,18 @@ class HeartbeatSchemaTest {
 
     @Test
     fun aDozeSizedDelayIsReportedInFullAndNotTruncated() {
-        // The 673.743 s gap seen in Experiment 003, as a scheduling delay.
+        // the 673.743 s gap from experiment 003 as a scheduling delay
         assertEquals(
             613_743L,
             HeartbeatSchema.schedulingDelayMs(60_000L, 673_743L)
         )
     }
 
-    // ---- header and row must agree ---------------------------------------------------
+    // header and row must agree
 
     @Test
     fun aDelayModeConstantIsNotAMicrosecondPeriod() {
-        // The v3 defect, pinned so it cannot return: SENSOR_DELAY_GAME is the constant 1.
+        // the v3 defect stays fixed because SENSOR_DELAY_GAME is the mode constant 1
         assertEquals(20_000, HeartbeatSchema.requestedDelayMicroseconds(1))
         assertEquals(0, HeartbeatSchema.requestedDelayMicroseconds(0))
         assertEquals(66_667, HeartbeatSchema.requestedDelayMicroseconds(2))
@@ -200,7 +192,7 @@ class HeartbeatSchemaTest {
         )
         val fields = sparse.toFields()
         assertEquals(HeartbeatSchema.HEARTBEAT_COLUMNS.size, fields.size)
-        // The dual clock and the counters are never optional: they are always measured.
+        // the dual clock and the counters are always measured
         assertEquals("1", fields[HeartbeatSchema.HEARTBEAT_COLUMNS.indexOf("heartbeat")])
         assertEquals("0", fields[HeartbeatSchema.HEARTBEAT_COLUMNS.indexOf("sleep_ms")])
     }
@@ -273,10 +265,8 @@ class HeartbeatSchemaTest {
     )
 }
 
-/**
- * Which experiment arm a session runs in. The default matters: an unconfigured run must
- * reproduce the earlier experiments, not silently become a control-arm run.
- */
+// an unconfigured run must reproduce the earlier experiments and not silently become a
+// control run
 class ExperimentConfigTest {
 
     @Test

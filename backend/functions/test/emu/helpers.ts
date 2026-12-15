@@ -9,11 +9,8 @@ import type { Deps } from "../../src/deps";
 import * as hh from "../../src/services/households";
 import * as dev from "../../src/services/devices";
 
-/**
- * Emulator test fixtures. Everything is synthetic: fictional names, generated keys,
- * fake push tokens. Nothing here can reach a real project: the project ID starts with
- * "demo-", which the Firebase tools refuse to connect to production.
- */
+// everything here is synthetic with fictional names, generated keys and fake push tokens,
+// and the demo- project id means the firebase tools refuse to reach production
 export const PROJECT = "demo-soswitch";
 
 if (!process.env.FIRESTORE_EMULATOR_HOST) {
@@ -25,7 +22,7 @@ export function db(): Firestore {
   return getFirestore();
 }
 
-/** A fixed, recognisable instant: 15 December 2026, 08:00 UTC. */
+// 15 december 2026 at 08:00 utc
 export const T0 = Date.UTC(2026, 11, 15, 8, 0, 0);
 
 export interface TestDeps extends Deps {
@@ -64,17 +61,15 @@ export function newKeyPair() {
   return { privateKey, spki: publicKey.export({ type: "spki", format: "der" }).toString("base64") };
 }
 
-/** Sign a payload exactly as the phone will: base64 of the UTF-8 JSON bytes, DER ECDSA. */
+// signs exactly as the phone will, over the utf-8 json bytes
 export function signed(payload: unknown, key: KeyObject) {
   const bytes = Buffer.from(JSON.stringify(payload), "utf8");
   return { payload: bytes.toString("base64"), sig: sign("sha256", bytes, key).toString("base64") };
 }
 
-/**
- * A synthetic household built through the real services: an admin creates it, invites a
- * protected person and responders in tiers 1-3, everyone registers a fake push token,
- * and the protected person registers a phone.
- */
+// built through the real services. an admin creates it and invites a protected person and
+// responders in tiers 1 to 3, everyone registers a fake push token and the protected person
+// registers a phone
 export async function household(d: TestDeps, tiers: [number, number, number] = [2, 1, 1]): Promise<Household> {
   const admin = uniq("uAdmin");
   const { householdId: hid } = await hh.createHousehold(d, { uid: admin },
@@ -119,7 +114,6 @@ export function hb(h: Household, seq: number, over: Record<string, unknown> = {}
   };
 }
 
-/** Assert a promise rejects with a given HttpsError code. */
 export async function rejectsWith(p: Promise<unknown>, code: string): Promise<void> {
   try {
     await p;

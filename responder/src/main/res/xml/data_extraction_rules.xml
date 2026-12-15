@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Nothing from the responder app is copied to cloud backup or to a new phone: its only
-     stored data is a push token and household IDs, which belong to this install.
-     Same rule as the protected app (decision 0005). -->
+<!-- nothing is copied to cloud backup or a new phone because the only stored data is a
+     push token and household ids that belong to this install -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" />

@@ -6,10 +6,8 @@ import * as prof from "../../src/services/profile";
 import { paths } from "../../src/paths";
 import { household, makeDeps, newKeyPair, rejectsWith, uniq } from "./helpers";
 
-/**
- * Authorisation inside the functions. The Admin SDK ignores the security rules, so each
- * of these checks exists only because the service code makes it.
- */
+// the admin sdk ignores security rules, so each of these checks only exists because the
+// service code makes it
 
 test("every service refuses an unauthenticated caller", async () => {
   const d = makeDeps();

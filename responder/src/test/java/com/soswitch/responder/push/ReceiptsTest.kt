@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** Receipt arguments must match the backend's validators (backend/functions/src/services). */
+// receipt arguments have to match the backend validators
 class ReceiptsTest {
     private val capture = Capture(receivedElapsedMs = 50_000, receivedWallMs = 1_797_321_600_123,
         postedElapsedMs = 50_020, notificationPosted = true, deviceIdle = null, powerSave = false, appState = "background")

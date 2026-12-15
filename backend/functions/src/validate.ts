@@ -4,12 +4,8 @@ import {
   EvidenceItem, GATE_OUTCOMES, HeartbeatReport, IncidentReport, TRIGGERS,
 } from "./model";
 
-/**
- * Validation of untrusted input. Every function either returns a value of the declared
- * type or throws invalid-argument. Nothing here is lenient: an unknown field, a wrong
- * type or an out-of-range number is rejected rather than coerced, because a coerced
- * emergency report is a report nobody actually sent.
- */
+// unknown fields, wrong types and out of range numbers are rejected rather than coerced,
+// because a coerced emergency report is a report nobody actually sent
 
 export function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v)
@@ -37,7 +33,7 @@ export function id(v: unknown, name: string): string {
   return s;
 }
 
-/** An identifier that must also fit a tighter length bound. Rejected, never truncated. */
+// too long is rejected and never truncated
 export function idMax(v: unknown, name: string, max: number): string {
   const s = id(v, name);
   if (s.length > max) throw invalid(`${name} must be at most ${max} characters.`);
@@ -68,14 +64,14 @@ export function oneOf<T extends string | number>(v: unknown, name: string, optio
   return v as T;
 }
 
-/** E.164: "+" then 8-15 digits, first digit not zero. */
+// e.164 means a plus and 8 to 15 digits not starting with zero
 export function e164(v: unknown, name: string): string {
   const s = str(v, name, 16);
   if (!/^\+[1-9][0-9]{7,14}$/.test(s)) throw invalid(`${name} must be an E.164 number.`);
   return s;
 }
 
-/** IANA time-zone name, checked against the runtime's own time-zone database. */
+// checked against the runtime's own time zone database
 export function timeZone(v: unknown, name: string): string {
   const s = str(v, name, 64);
   try {

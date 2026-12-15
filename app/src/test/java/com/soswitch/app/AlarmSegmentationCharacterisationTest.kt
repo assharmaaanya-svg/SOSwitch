@@ -5,34 +5,22 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Characterisation tests for a KNOWN GAP, not a specification.
- *
- * Architecture Part IV.2 requires "at least N repetitions within a 10 s window
- * (illustrative: N = 3)" of a RECOGNISED ALARM BEEP, and warns explicitly that
- * "a single beep from the TV should not count".
- *
- * AlarmPatternDetector currently counts DISTINCT EXACT MILLISECOND TIMESTAMPS. It has
- * no notion of a physical beep event: no minimum temporal separation, no onset or
- * offset, no merging of consecutive positive classifier frames. The tests below pin
- * that behaviour and show both directions in which it diverges from the architecture.
- *
- * Nothing here asserts that the current behaviour is correct. The behaviour is
- * recorded so that an event-segmentation design can replace it deliberately, and so
- * that any segmentation parameter arrives explicitly provisional and validated against
- * representative alarm recordings rather than guessed.
- *
- * All timestamps are synthetic. No real alarm recording has been processed yet.
- */
+// these tests describe a known gap rather than a specification
+//
+// part IV.2 asks for at least three recognised alarm beeps within 10 s and warns that a
+// single beep from the tv should not count. the detector counts distinct millisecond
+// timestamps and has no idea of a physical beep, so these tests pin both ways that differs
+// from the architecture until a segmentation design replaces it with parameters checked
+// against real alarm recordings. all timestamps are synthetic
 class AlarmSegmentationCharacterisationTest {
 
-    // ---- Direction 1: one physical beep can satisfy the repetition rule ----
+    // one physical beep can satisfy the repetition rule
 
     @Test
     fun threeClassifierFramesFromOneOnsetCurrentlySatisfyTheRepetitionRule() {
 
-        // A 0.96 s YAMNet patch advanced by a 10 ms hop yields many consecutive
-        // positive frames for ONE beep. Three of them, 10 ms apart, are enough today.
+        // a 0.96 s yamnet patch moving in 10 ms hops gives many positive frames for one beep,
+        // and three of them 10 ms apart are enough today
         val framesFromOneBeep = listOf(1000L, 1010L, 1020L)
 
         assertTrue(
@@ -44,10 +32,8 @@ class AlarmSegmentationCharacterisationTest {
     @Test
     fun aRealSmokeAlarmBeepsAboutOncePerSecondSoGenuineBeepsAreFarApart() {
 
-        // The T3 temporal pattern of a residential smoke alarm is three ~0.5 s beeps
-        // about 0.5 s apart, then a pause. Genuine beeps are therefore separated by
-        // hundreds of milliseconds, not tens. The current rule cannot tell the two
-        // cases apart: both return true.
+        // a smoke alarm's T3 pattern is three half second beeps about half a second apart,
+        // so real beeps are hundreds of milliseconds apart, yet the rule treats both cases alike
         val genuineBeeps = listOf(1000L, 2000L, 3000L)
         val framesFromOneBeep = listOf(1000L, 1010L, 1020L)
 
@@ -55,13 +41,12 @@ class AlarmSegmentationCharacterisationTest {
         assertTrue(AlarmPatternDetector.isPatternDetected(framesFromOneBeep, 3100L))
     }
 
-    // ---- Direction 2: exact-millisecond dedup can reject genuine beeps ----
+    // removing exact duplicate timestamps can reject genuine beeps
 
     @Test
     fun beepObservationsSharingAMillisecondCollapseToOne() {
 
-        // Three positive observations, but two land on the same millisecond, so
-        // distinct() leaves two and the rule does not fire.
+        // two of three observations share a millisecond so only two remain and nothing fires
         val threeObservationsTwoTimestamps = listOf(1000L, 1000L, 5000L)
 
         assertFalse(
@@ -70,13 +55,12 @@ class AlarmSegmentationCharacterisationTest {
         )
     }
 
-    // ---- Window boundary ----
+    // window boundary
 
     @Test
     fun windowIsInclusiveAtBothEndsSoItSpansTenThousandAndOneMilliseconds() {
 
-        // Part IV.2 says "within a 10 s window". The implementation keeps
-        // t >= now - 10000 inclusive, which is 10001 ms wide.
+        // the inclusive check keeps t >= now - 10000, so the window is really 10001 ms wide
         val atLowerEdge = listOf(10000L, 15000L, 20000L)
         assertTrue(AlarmPatternDetector.isPatternDetected(atLowerEdge, 20000L))
 
@@ -90,9 +74,8 @@ class AlarmSegmentationCharacterisationTest {
     @Test
     fun constantsAreTheIllustrativeArchitectureValuesAndRemainUncalibrated() {
 
-        // Pinned so that a change to either is a deliberate, reviewed act.
-        // Part IV.2 marks N = 3 as illustrative; the 10 s window is from the same
-        // sentence. Neither has been validated against alarm recordings (E6).
+        // both values are illustrative in part IV.2 and unvalidated until E6, so changing
+        // either should be a reviewed decision
         org.junit.Assert.assertEquals(3, AlarmPatternDetector.MINIMUM_BEEPS)
         org.junit.Assert.assertEquals(10000L, AlarmPatternDetector.WINDOW_MS)
     }

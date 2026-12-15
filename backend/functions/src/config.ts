@@ -1,38 +1,32 @@
-/**
- * Every timing value here is ILLUSTRATIVE (architecture Part X.2, XII.3, XII.4) and is
- * to be set with users and checked in E9. They are configuration, not constants, so a
- * test or a future decision can change them without touching logic.
- */
+// every timing value here is illustrative and should be set with users and checked in E9.
+// keeping them as configuration lets a test or a later decision change them without touching
+// the logic
 export interface BackendConfig {
-  /** X.2 step 2: no tier-1 delivery receipt within this long -> push tier 2. */
+  // X.2 step 2 pushes tier 2 when no tier 1 phone has confirmed delivery by now
   tDeliverMs: number;
-  /** X.2 step 3: nobody has said "I'm going" within this long -> escalate to tier 2. */
+  // X.2 step 3 escalates to tier 2 when nobody has said they are going by now
   tAckMs: number;
-  /** X.2 step 4: still unclaimed -> notify every tier. */
+  // X.2 step 4 notifies every tier when the incident is still unclaimed
   tAllMs: number;
-  /** XII.3: a report within this window of an open incident is merged, not fanned out. */
+  // a report this soon after an incident opened is merged into it
   mergeWindowMs: number;
-  /** XII.3 watchdog: a device silent this long (and not paused) is offline. */
+  // a phone silent this long and not paused is offline
   watchdogSilenceMs: number;
-  /** XII.4: this many offline/online flaps within flapWindowMs switches to a digest. */
+  // this many offline and online flaps within flapWindowMs switch to a digest
   flapDigestThreshold: number;
   flapWindowMs: number;
-  /** XIII.3 denial of service: incident reports accepted per device per window. */
+  // incident reports accepted per device per window, to limit abuse
   incidentRateLimit: number;
   incidentRateWindowMs: number;
-  /** FCM time-to-live for an emergency alert. A stale alert is worse than none. */
+  // a stale alert is worse than none so alerts expire
   alertTtlMs: number;
-  /** Upper bound on an ETA a responder may state. */
   maxEtaMinutes: number;
-  /** Invites expire; an old code must not admit someone to the circle. */
+  // an old invite code must not admit someone to the circle
   inviteTtlMs: number;
-  /**
-   * Prototype safety: households are demo households unless this is true (X.5). While it
-   * is false, every alert is prefixed [TEST] and nothing can be presented as protection.
-   */
+  // households are demo households unless this is true, and while it is false every alert
+  // says [TEST] so nothing can be presented as protection
   allowNonDemoHouseholds: boolean;
   maxDevicesPerHousehold: number;
-  /** Longest monitoring pause a user may set before it resumes on its own. */
   maxPauseMinutes: number;
 }
 
@@ -54,7 +48,7 @@ export const DEFAULT_CONFIG: BackendConfig = Object.freeze({
   maxPauseMinutes: 24 * 60,
 });
 
-/** Hard limits on untrusted input. These are safety bounds, not tunable behaviour. */
+// these bound untrusted input for safety and are not tuning parameters
 export const LIMITS = Object.freeze({
   maxEvidenceItems: 20,
   maxEvidenceTypeLength: 64,

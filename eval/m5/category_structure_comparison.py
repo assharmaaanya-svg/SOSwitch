@@ -43,8 +43,8 @@ Z99 = 2.3263478740408408
 MAD_TO_SIGMA = 1.0 / 0.6744897501960817
 TARGET = 0.01
 
-# ---- generative model -------------------------------------------------------
-# Rest days sleep later and longer. Active days have shorter daytime gaps.
+# generative model
+# rest days sleep later and longer while active days have shorter daytime gaps
 REST_NIGHT  = dict(s_mean=-30.0, s_sd=55.0, w_mean=480.0, w_sd=75.0)
 ACTIVE_NIGHT = dict(s_mean=-75.0, s_sd=40.0, w_mean=390.0, w_sd=50.0)
 # daytime log-median by hour, and within-bin log sd by part of day
@@ -88,7 +88,7 @@ def one_week(rng, scenario):
             out[how] = y
     return out
 
-# ---- category maps ----------------------------------------------------------
+# category maps
 def cat_maps(scenario_assumed_rest={5, 6}):
     m = {}
     m["C1 per bin"]              = lambda how: how
@@ -99,7 +99,7 @@ def cat_maps(scenario_assumed_rest={5, 6}):
     m["C6 global"]               = lambda how: 0
     return m
 
-# ---- true marginals, for realised exceedance --------------------------------
+# true marginals, for realised exceedance
 def reference(scenario):
     rng = random.Random(SEED + 99)
     cols = {how: [] for how in range(168)}
@@ -113,7 +113,7 @@ def exceedance(ref_col, T):
     i = bisect.bisect_right(ref_col, T)
     return 1.0 - i / len(ref_col)
 
-# ---- run --------------------------------------------------------------------
+# run
 print(f"Seed {SEED}; {REPS} replications; n = {N_WEEKS} weeks; target exceedance {TARGET}")
 print(f"Reference marginals from {REFERENCE_DRAWS} simulated weeks per scenario.")
 print("Estimator: threshold_b = exp( median(log y_b) + z99 * pooled_sigma(category(b)) )\n")

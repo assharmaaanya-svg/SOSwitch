@@ -7,40 +7,22 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * TARGETED characterisation of RoutineModel (M5) before its planned redesign.
- *
- * This is deliberately NOT a full suite. Writing one now would lock in a data
- * contract that docs/decisions/0001 records as statistically inadequate:
- * RoutineObservation carries no day or session identity, so the model cannot
- * distinguish 100 independent occurrences of an hour-of-week bin from 100 readings
- * taken inside a single inactivity episode.
- *
- * The file has two halves, and the split is the point.
- *
- *   Part A -- STABLE. Arithmetic expected to survive the redesign unchanged. These
- *             tests should keep passing afterwards.
- *
- *   Part B -- INADEQUATE. Behaviour the redesign is REQUIRED to change. Each test
- *             asserts what the code does today and names what must replace it. These
- *             tests are EXPECTED TO FAIL once the revised contract lands, and that
- *             failure is the signal that the redesign actually took effect. Update
- *             them then; do not weaken them before.
- *
- * Every history below is synthetic and labelled as such. No real routine data has
- * been collected, and none of these numbers is calibrated.
- */
+// targeted tests that pin down how the current routine model behaves before its redesign.
+// a full suite would lock in a data contract that decision 0001 found inadequate, because
+// an observation carries no day identity and 100 readings from one episode look like 100
+// separate days
+//
+// part A covers arithmetic the redesign should keep, so those tests should still pass
+// afterwards. part B pins behaviour the redesign must change, and decision 0009 says those
+// tests are replaced by v2 regression tests when v2 lands rather than left failing
+//
+// every history here is synthetic and none of the numbers is calibrated
 class RoutineModelCharacterisationTest {
 
     private val tolerance = 0.000001
 
-    /**
-     * Synthetic history for one bin whose P99 is exactly 95.0 minutes, matching the
-     * architecture Part VI.5 Example 5 figure.
-     *
-     * 98 gaps spread evenly over 10..90 min, plus two of 95.0. With n = 100 and
-     * p = 0.99 the estimator returns 0.99*x[98] + 0.01*x[99] = 0.99*95 + 0.01*95 = 95.
-     */
+    // 98 gaps spread over 10 to 90 minutes plus two of 95 give a p99 of exactly 95, since
+    // with n = 100 the estimate is 0.99 x[98] + 0.01 x[99], which matches example 5 in part VI.5
     private fun exampleFiveHistory(hourOfWeek: Int): List<RoutineObservation> {
         val spread = List(98) { 10.0 + 80.0 * it / 97.0 }
         return (spread + listOf(95.0, 95.0)).map {
@@ -48,18 +30,14 @@ class RoutineModelCharacterisationTest {
         }
     }
 
-    // ================================================================
-    // Part A -- STABLE BEHAVIOUR (should survive the redesign)
-    // ================================================================
+    // part A, behaviour the redesign should keep
 
     @Test
     fun hourOfWeekArithmeticMatchesTheArchitectureExample() {
 
-        // Monday = 1 .. Sunday = 7, matching java.time.DayOfWeek.value.
-        // Tuesday 10:00 -> (2 - 1) * 24 + 10 = 34, the bin named in Example 5.
+        // monday is 1 as in java.time, so tuesday at 10 is (2 - 1) * 24 + 10 = 34 as in example 5
         assertEquals(34, RoutineModel.calculateHourOfWeek(2, 10))
 
-        // Endpoints of the index space.
         assertEquals(0, RoutineModel.calculateHourOfWeek(1, 0))
         assertEquals(167, RoutineModel.calculateHourOfWeek(7, 23))
         assertEquals(168, RoutineModel.HOURS_PER_WEEK)
@@ -84,8 +62,8 @@ class RoutineModelCharacterisationTest {
     @Test
     fun architectureExampleFiveAtHomeTriggersUnusualInactivity() {
 
-        // Example 5: Tuesday 10:00-11:00, personal P99 gap 95 min, current gap
-        // 2 h 10 min = 130 min, phone at home, not moved and not used -> check-in.
+        // example 5 has a personal p99 of 95 minutes and a current gap of 130 minutes with the
+        // phone at home and untouched, which should start a check in
         val result = RoutineModel.evaluate(
             hourOfWeek = 34,
             history = exampleFiveHistory(34),
@@ -106,8 +84,7 @@ class RoutineModelCharacterisationTest {
     @Test
     fun architectureExampleFiveAwayFromHomeDoesNotTriggerInactivity() {
 
-        // Example 5 continued: "If the phone has left home Wi-Fi, she is probably out.
-        // No check-in." The gap is identical; only the home context differs.
+        // the same gap away from home should not start a check in because she is probably out
         val result = RoutineModel.evaluate(
             hourOfWeek = 34,
             history = exampleFiveHistory(34),
@@ -126,8 +103,8 @@ class RoutineModelCharacterisationTest {
     @Test
     fun thresholdIsTheGreaterOfPersonalPercentileAndAbsoluteFloor() {
 
-        // A very regular person whose P99 is 20 min must not be checked on at 21 min.
-        // The 60-minute floor dominates.
+        // a very regular person with a p99 of 20 minutes is protected from a check in at 21
+        // minutes by the 60 minute floor
         val quietHistory = List(100) { RoutineObservation(34, 20.0) }
 
         val belowFloor = RoutineModel.evaluate(
@@ -146,7 +123,7 @@ class RoutineModelCharacterisationTest {
     @Test
     fun thresholdComparisonIsStrictlyGreaterThan() {
 
-        // Exactly at the threshold is NORMAL, not unusual. Equality must not alert.
+        // a gap exactly at the threshold counts as normal
         val history = List(100) { RoutineObservation(34, 95.0) }
 
         val exactlyAt = RoutineModel.evaluate(34, history, 95.0, 95.0, true, true)
@@ -159,7 +136,7 @@ class RoutineModelCharacterisationTest {
     @Test
     fun onlyObservationsFromTheRequestedBinAreUsed() {
 
-        // 100 long gaps in bin 35 must not raise the threshold for bin 34.
+        // long gaps in bin 35 must not raise the threshold for bin 34
         val otherBin = List(100) { RoutineObservation(35, 600.0) }
         val thisBin = exampleFiveHistory(34)
 
@@ -175,9 +152,8 @@ class RoutineModelCharacterisationTest {
     @Test
     fun currentGapIsTheMinimumOfTheTwoAnchorsSoEitherOneResetsIt() {
 
-        // The conjunction from Example 5: "has not moved AND has not been used".
-        // Recent use of the phone must suppress the inactivity path even if the
-        // accelerometer has seen nothing.
+        // example 5 needs both no movement and no use, so recent phone use suppresses the
+        // pathway even when the accelerometer saw nothing
         val history = exampleFiveHistory(34)
 
         val usedRecently = RoutineModel.evaluate(
@@ -204,7 +180,6 @@ class RoutineModelCharacterisationTest {
 
         val history = exampleFiveHistory(34)
 
-        // Bin index outside 0..167.
         for (badBin in listOf(-1, 168)) {
             try {
                 RoutineModel.evaluate(badBin, history, 10.0, 10.0, true, true)
@@ -212,7 +187,6 @@ class RoutineModelCharacterisationTest {
             } catch (expected: IllegalArgumentException) { /* correct */ }
         }
 
-        // Non-finite and negative gaps.
         for (badGap in listOf(Double.NaN, Double.POSITIVE_INFINITY, -1.0)) {
             try {
                 RoutineModel.evaluate(34, history, badGap, 10.0, true, true)
@@ -220,7 +194,6 @@ class RoutineModelCharacterisationTest {
             } catch (expected: IllegalArgumentException) { /* correct */ }
         }
 
-        // Corrupt history entries.
         val badHistory = history + RoutineObservation(34, Double.NaN)
         try {
             RoutineModel.evaluate(34, badHistory, 10.0, 10.0, true, true)
@@ -231,8 +204,7 @@ class RoutineModelCharacterisationTest {
     @Test
     fun insufficientHistoryReportsNoThresholdAtAll() {
 
-        // With too little history the model must not invent a baseline. Both the
-        // percentile and the effective threshold stay null.
+        // with too little history the model must not invent a baseline
         val result = RoutineModel.evaluate(
             34, List(99) { RoutineObservation(34, 50.0) }, 5000.0, 5000.0, true, true
         )
@@ -242,7 +214,6 @@ class RoutineModelCharacterisationTest {
         assertNull(result.historicalPercentile)
         assertNull(result.effectiveThreshold)
 
-        // One more observation crosses the boundary.
         val justEnough = RoutineModel.evaluate(
             34, List(100) { RoutineObservation(34, 50.0) }, 5000.0, 5000.0, true, true
         )
@@ -250,22 +221,15 @@ class RoutineModelCharacterisationTest {
         assertNotNull(justEnough.effectiveThreshold)
     }
 
-    // ================================================================
-    // Part B -- INADEQUATE BEHAVIOUR (the redesign must change this)
-    // Each test is EXPECTED TO FAIL after the revised contract lands.
-    // ================================================================
+    // part B, behaviour the redesign must change. under decision 0009 these tests are
+    // replaced by v2 regression tests when v2 lands
 
     @Test
     fun inadequate_oneInactivityEpisodeCanSupplyTheEntireHistory() {
 
-        // MUST CHANGE. A single uninterrupted inactivity episode, sampled once a
-        // minute, produces a run of near-identical growing gaps. Below, 100 readings
-        // taken during ONE long episode are accepted as a full history, and the
-        // resulting "personal 99th percentile" describes that one episode rather than
-        // the distribution of this person's Tuesday mornings.
-        //
-        // After the redesign this must report insufficient INDEPENDENT history,
-        // because it represents one behavioural observation, not one hundred.
+        // one long episode sampled every minute gives 100 readings that are accepted as a
+        // full history, so the personal p99 describes that single episode rather than her
+        // tuesday mornings. v2 must report this as one observation and not enough history
         val oneEpisode = List(100) { RoutineObservation(34, 120.0 + it) }
 
         val result = RoutineModel.evaluate(
@@ -278,20 +242,15 @@ class RoutineModelCharacterisationTest {
         )
         assertEquals(RoutineStatus.UNUSUAL_INACTIVITY, result.status)
 
-        // The threshold is set by the top two readings of that single episode:
-        // 0.99 * x[98] + 0.01 * x[99] = 0.99 * 218 + 0.01 * 219.
+        // the threshold comes from the top two readings of that one episode, 0.99 * 218 + 0.01 * 219
         assertEquals(218.01, result.historicalPercentile!!, tolerance)
     }
 
     @Test
     fun inadequate_sampleCountIsReadingsNotDistinctObservationDays() {
 
-        // MUST CHANGE. RoutineResult.sampleCount counts readings. At a one-per-minute
-        // cadence an hour-of-week bin receives 60 readings per week, so
-        // minimumSamples = 100 is reached after about 1.67 weeks -- roughly two
-        // Tuesdays -- while reporting a sample count of 100.
-        //
-        // After the redesign the gate must count DISTINCT OBSERVATION DAYS.
+        // sampleCount counts readings, so at one a minute a bin reaches 100 after about two
+        // tuesdays. v2 must count distinct observation days instead
         val twoTuesdaysOfMinuteReadings =
             List(60) { RoutineObservation(34, 10.0 + it) } +   // Tuesday one
             List(40) { RoutineObservation(34, 10.0 + it) }     // Tuesday two
@@ -310,13 +269,9 @@ class RoutineModelCharacterisationTest {
     @Test
     fun inadequate_aMissingAnchorMustBeEncodedAsZeroWhichSuppressesDetection() {
 
-        // MUST CHANGE. minutesSinceMotion and minutesSincePhoneUse are non-null
-        // Double with require(>= 0.0), so "never observed" has no representation. A
-        // caller lacking a motion anchor must pass 0.0, and min() then makes the gap
-        // 0.0 forever: the inactivity safety net silently never fires.
-        //
-        // After the redesign a missing anchor must be explicit and must make the
-        // routine pathway UNAVAILABLE, never NORMAL.
+        // a missing anchor cannot be expressed, so a caller has to pass 0.0 and the gap then
+        // stays at zero forever and the safety net never fires. in v2 a missing anchor must
+        // make the pathway unavailable and never normal
         val result = RoutineModel.evaluate(
             34, exampleFiveHistory(34),
             minutesSinceMotion = 0.0,        // stands in for "unknown"
@@ -334,12 +289,9 @@ class RoutineModelCharacterisationTest {
     @Test
     fun inadequate_awayUnknownAndNoCoverageAllCollapseToOneStatus() {
 
-        // MUST CHANGE. Three materially different conditions return the same value:
-        //   away from home            -- benign; Example 5 says no check-in
-        //   home context unknown      -- genuinely unknown; must not imply safety
-        //   monitoring coverage lost  -- an F7 condition; the circle should be told
-        //                                "protection offline"
-        // The caller cannot tell them apart, so it cannot act correctly on any of them.
+        // being away, an unknown home context and lost coverage all return the same status,
+        // although being away is harmless, unknown must not imply safety, and lost coverage
+        // should tell the circle protection is offline. the caller cannot tell them apart
         val history = exampleFiveHistory(34)
 
         val away = RoutineModel.evaluate(34, history, 130.0, 130.0, false, true)
@@ -350,8 +302,7 @@ class RoutineModelCharacterisationTest {
         assertEquals(RoutineStatus.CONTEXT_UNAVAILABLE, unknown.status)
         assertEquals(RoutineStatus.CONTEXT_UNAVAILABLE, noCoverage.status)
 
-        // Safe direction at least: none of them reports NORMAL_ACTIVITY, so unavailable
-        // data is not read as evidence the person is fine. That property must be kept.
+        // at least none of them reports normal activity, and v2 has to keep that property
         for (r in listOf(away, unknown, noCoverage)) {
             assertTrue(
                 "unavailable context must never imply safety",
@@ -363,10 +314,8 @@ class RoutineModelCharacterisationTest {
     @Test
     fun inadequate_insufficientHistoryMasksAnUnavailableContext() {
 
-        // MUST CHANGE. The history gate is checked first, so a person who is away
-        // from home AND has no history reports INSUFFICIENT_HISTORY. The coverage and
-        // context facts are lost. After the redesign the two concerns must be reported
-        // independently rather than by precedence.
+        // history is checked first, so someone who is away and has no history only reports
+        // insufficient history and the context is lost. v2 must report both separately
         val result = RoutineModel.evaluate(
             34, emptyList(), 130.0, 130.0, isAtHome = false,
             monitoringCoverageAvailable = false
@@ -379,9 +328,8 @@ class RoutineModelCharacterisationTest {
     @Test
     fun inadequate_configAcceptsDegenerateSafetyParameters() {
 
-        // MUST CHANGE. percentileProbability = 0.0 makes the threshold the MINIMUM
-        // observed gap, and minimumSamples = 1 removes the history gate entirely.
-        // Both are accepted today. A safety parameter should not permit this.
+        // a percentile of 0 makes the threshold the shortest gap and a minimum of 1 removes the
+        // history gate, and today both are accepted although a safety setting should refuse them
         val degenerate = RoutineConfig(
             minimumSamples = 1,
             absoluteFloorMinutes = 0.001,

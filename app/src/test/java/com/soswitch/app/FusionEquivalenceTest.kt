@@ -14,7 +14,7 @@ class FusionEquivalenceTest {
     private val tolerance = 0.000001
     private val now = 1800000L
 
-    // Original sorting-based reference algorithm
+    // the original sorting reference, kept independent of the optimised engine
     private fun referenceScore(
         evidence: List<Evidence>,
         currentTimeMs: Long

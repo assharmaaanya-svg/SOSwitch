@@ -10,14 +10,9 @@ import { inviteKey, newId, newInviteCode } from "../ids";
 import { householdText, label, pushToMembers } from "../notify";
 import { audit, nowTs } from "../util";
 
-/**
- * Households and their circle (XII.2, XIII.3).
- *
- * Membership changes only through these functions, never by a client writing Firestore,
- * and only by the protected person or an admin. Nobody can change their own role, so
- * nobody can make themselves an admin. Every change is written to the audit trail and
- * pushed to the protected person and admins, so a change cannot happen silently.
- */
+// membership only changes through these functions and only by the protected person or an
+// admin. nobody can change their own role, so nobody can make themselves an admin, and every
+// change is audited and pushed to the protected person and admins so none happens silently
 
 async function notifyCircleChanged(deps: Deps, hid: string, text: string): Promise<void> {
   const members = await listMembers(deps, hid);
@@ -86,7 +81,7 @@ export async function acceptInvite(deps: Deps, caller: Caller | undefined, raw: 
 
   const joined = await deps.db.runTransaction(async (tx) => {
     const inv = await tx.get(ref);
-    // An unknown, used and expired code all get the same answer.
+    // unknown, used and expired codes all get the same answer
     const d = inv.data();
     if (!d || d.usedBy !== null || d.expiresAt.toMillis() <= deps.clock.nowMs()) {
       throw notFound("Invite");
@@ -160,7 +155,7 @@ export async function removeMember(deps: Deps, caller: Caller | undefined, raw: 
   return { ok: true };
 }
 
-/** Each member registers their own push token. It is never stored where others can read it. */
+// each member registers their own push token, which is stored where nobody else can read it
 export async function registerToken(deps: Deps, caller: Caller | undefined, raw: unknown) {
   const uid = requireCaller(caller);
   const o = obj(raw, "request", ["householdId", "token"]);

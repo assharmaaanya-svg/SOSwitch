@@ -7,13 +7,10 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.functions.FirebaseFunctions
 import java.util.concurrent.TimeUnit
 
-/**
- * Calls to the backend's callable functions. Blocking, for use from a WorkManager worker
- * thread only. The caller's identity comes from the signed-in Firebase account, never
- * from anything the app puts in the request (backend 0012 §3.1).
- */
+// these calls block, so they only run on a worker thread. the backend identifies the caller
+// from the signed in account and never from anything the app puts in the request
 interface Backend {
-    /** Throws on failure; the worker decides whether to retry. */
+    // failures throw and the worker decides whether to retry
     fun call(name: String, data: Map<String, Any?>)
     val ready: Boolean
 }

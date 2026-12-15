@@ -8,25 +8,17 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Sensor interval statistics.
- *
- * These exist because Experiment 006 could only count callbacks, so a steady ~90 Hz
- * stream and a burst of batched events flushed at once were indistinguishable: both give
- * the same count over the same minute. The gap distribution separates them.
- */
+// 006 could only count callbacks, so a steady 90 Hz stream and a flushed batch looked the
+// same, and the gap distribution is what separates them
 class SampleIntervalTest {
 
-    private val ms = 1_000_000L  // one millisecond in nanoseconds
+    private val ms = 1_000_000L  // nanoseconds
 
-    /**
-     * A realistic starting event timestamp: one second since boot. NOT zero -- the
-     * accumulator treats a zero timestamp as unmeasurable, because some devices report
-     * one, so a fixture starting at zero silently loses its first gap.
-     */
+    // starts one second after boot because a zero timestamp is treated as unmeasurable and a
+    // fixture starting at zero would quietly lose its first gap
     private val t0 = 1_000 * ms
 
-    // ---- percentile convention -------------------------------------------------------
+    // percentile convention
 
     @Test
     fun thePercentileOfAnEmptySampleIsUnmeasuredNotZero() {
@@ -40,13 +32,13 @@ class SampleIntervalTest {
 
     @Test
     fun thePercentileLandingExactlyOnAnIndexTakesThatValue() {
-        // n = 5, p = 0.5 -> h = 2.0 exactly
+        // with n = 5 and p = 0.5, h is exactly 2
         assertEquals(30L, SampleIntervalStats.percentile(longArrayOf(10, 20, 30, 40, 50), 0.5))
     }
 
     @Test
     fun thePercentileBetweenTwoIndicesInterpolatesLinearly() {
-        // n = 5, p = 0.95 -> h = 3.8 -> 40 + 0.8 * (50 - 40) = 48
+        // with n = 5 and p = 0.95, h = 3.8 so the result is 40 + 0.8 * (50 - 40) = 48
         assertEquals(48L, SampleIntervalStats.percentile(longArrayOf(10, 20, 30, 40, 50), 0.95))
     }
 
@@ -60,7 +52,7 @@ class SampleIntervalTest {
         }
     }
 
-    // ---- accumulator: what it measures and what it refuses to invent -------------------
+    // what the accumulator measures and what it refuses to invent
 
     @Test
     fun noEventsMeansEveryStatisticIsUnmeasured() {
@@ -96,14 +88,13 @@ class SampleIntervalTest {
 
     @Test
     fun aSteadyStreamAndABurstWithTheSameCountAreDistinguishable() {
-        // 50 Hz steady: every gap 20 ms.
+        // a steady 50 Hz stream has every gap at 20 ms
         val steady = SampleIntervalAccumulator()
         var t = t0
         repeat(101) { steady.record(t); t += 20 * ms }
 
-        // Same number of events, but delivered as one flushed batch then a long silence.
-        // t has already advanced past the last recorded event, so the silence is measured
-        // from that event, not from t.
+        // the same number of events arriving as one flushed batch and then a long silence,
+        // measured from the last recorded event
         val burst = SampleIntervalAccumulator()
         t = t0
         var lastBurstEvent = t
@@ -113,7 +104,7 @@ class SampleIntervalTest {
         assertEquals(steady.events, burst.events)
         assertEquals(steady.snapshot().count, burst.snapshot().count)
 
-        // The counts match; the distributions do not. This is the whole point.
+        // the counts match while the distributions do not
         assertEquals(20 * ms, steady.snapshot().maxNs)
         assertEquals(1_900 * ms, burst.snapshot().maxNs)
         assertEquals(20 * ms, steady.snapshot().medianNs)
@@ -125,16 +116,16 @@ class SampleIntervalTest {
         val a = SampleIntervalAccumulator(capacity = 4)
         var t = t0
         var lastEvent = t
-        // 20 gaps of 1 ms, then one of 5 s, into a buffer that holds 4.
+        // twenty 1 ms gaps and one 5 s gap into a buffer that holds four
         repeat(21) { a.record(t); lastEvent = t; t += 1 * ms }
         a.record(lastEvent + 5_000 * ms)
 
         val stats = a.snapshot()
         assertTrue("buffer should have truncated", stats.truncated)
         assertEquals(4, stats.retained)
-        // 22 events -> 21 gaps: 20 of 1 ms plus the 5 s one.
+        // 22 events give 21 gaps
         assertEquals(21, stats.count)
-        // Exact, despite truncation: this is the figure a coverage gap shows up in.
+        // the maximum stays exact despite truncation, and it is where a coverage gap shows
         assertEquals(5_000 * ms, stats.maxNs)
         assertEquals(1 * ms, stats.minNs)
     }
@@ -154,18 +145,18 @@ class SampleIntervalTest {
 
     @Test
     fun theDefaultCapacityCoversAFullMinuteAtTheRateSeenInExperiment006() {
-        // ~92 Hz for 60 s is ~5520 gaps; the default must hold them without truncating.
+        // about 92 Hz for a minute is about 5520 gaps, which the default must hold
         val a = SampleIntervalAccumulator()
         var t = t0
         repeat(5_520) { a.record(t); t += 10_869_565L }
         assertFalse("default capacity must cover 92 Hz for 60 s", a.snapshot().truncated)
     }
 
-    // ---- refusing to fabricate --------------------------------------------------------
+    // refusing to invent values
 
     @Test
     fun aZeroTimestampIsCountedAsAnEventButContributesNoGap() {
-        // Some devices report a zero event timestamp; a gap computed from it is fiction.
+        // a gap measured from a zero timestamp would be invented
         val a = SampleIntervalAccumulator()
         a.record(0L)
         a.record(t0 + 20 * ms)
@@ -175,8 +166,8 @@ class SampleIntervalTest {
 
     @Test
     fun aFixtureStartingAtTimestampZeroLosesItsFirstGapByDesign() {
-        // Pinned explicitly because it caught three of this suite's own fixtures: a run of
-        // n events starting at timestamp 0 yields n-2 gaps, not n-1.
+        // this caught three of the suite's own fixtures, because n events starting at zero
+        // give n - 2 gaps rather than n - 1
         val a = SampleIntervalAccumulator()
         var t = 0L
         repeat(4) { a.record(t); t += 1 * ms }
@@ -188,7 +179,7 @@ class SampleIntervalTest {
     fun outOfOrderDeliveryIsCountedSeparatelyNotFoldedIntoTheGaps() {
         val a = SampleIntervalAccumulator()
         a.record(100 * ms)
-        a.record(50 * ms)      // earlier than the previous event
+        a.record(50 * ms)      // earlier than the previous one
         a.record(50 * ms)      // duplicate timestamp
         assertEquals(3, a.events)
         assertEquals(0, a.snapshot().count)
@@ -211,13 +202,12 @@ class SampleIntervalTest {
 
     @Test
     fun theGapSpanningAHeartbeatBoundaryIsStillMeasured() {
-        // A delivery interruption straddling a heartbeat is exactly where a Doze gap
-        // appears, so resetting must not discard the last timestamp.
+        // a doze gap often straddles a heartbeat, so a reset keeps the last timestamp
         val a = SampleIntervalAccumulator()
         a.record(t0)
         a.record(t0 + 20 * ms)
         a.resetForNextInterval()
-        a.record(t0 + 620 * ms)  // 600 ms after the last event of the previous interval
+        a.record(t0 + 620 * ms)  // 600 ms after the previous interval's last event
 
         val stats = a.snapshot()
         assertEquals(1, stats.count)
@@ -242,7 +232,7 @@ class SampleIntervalTest {
         a.record(t0)
         a.invalidateContinuity()
         a.record(t0 + 10_000 * ms)
-        // The 10-second span is an outage, not a measured sensor gap, so it is not claimed.
+        // the 10 s span was an outage rather than a measured gap so it is not reported
         assertEquals(0, a.snapshot().count)
         assertNull(a.snapshot().maxNs)
     }

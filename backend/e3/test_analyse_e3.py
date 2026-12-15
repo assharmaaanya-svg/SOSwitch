@@ -23,7 +23,7 @@ def trial(i, dispatched, server=None, recv=0, upload=0, idle=True, accepted=1, t
 
 class Percentile(unittest.TestCase):
     def test_matches_the_kotlin_rule(self):
-        # The worked example in CLAUDE.md: P95 of these ten values is 26.4.
+        # the worked example in CLAUDE.md gives a p95 of 26.4 for these ten values
         self.assertAlmostEqual(a.percentile([8, 9, 11, 12, 14, 15, 16, 18, 22, 30], 0.95), 26.4)
         self.assertEqual(a.percentile([5], 0.9), 5)
         self.assertEqual(a.percentile([1, 2, 3], 0.5), 2)
@@ -36,7 +36,7 @@ class Percentile(unittest.TestCase):
 
 class Latency(unittest.TestCase):
     def test_hold_time_is_removed_on_one_clock_each(self):
-        # Server: dispatched 1000, receipt at 9000 -> U = 8000. Phone held it 5000 ms.
+        # dispatched at 1000 and receipt at 9000 gives 8000 ms, and the phone held it for 5000 ms
         r = a.classify(trial(1, 1000, server=9000, recv=50_000, upload=55_000))
         self.assertEqual((r["U"], r["H"], r["L"]), (8000, 5000, 3000))
 

@@ -6,23 +6,18 @@ import { requireCaller, requireMember } from "../authz";
 import { bool, id, int, obj, str } from "../validate";
 import { tokensOf } from "../notify";
 
-/**
- * E3: notification delivery to a responder phone in Doze (XVII). Target: 50 high-priority
- * pushes, median <= 5 s, P90 <= 15 s, zero lost. These are TARGETS; nothing here measures
- * anything until it is run on physical phones (docs/experiments/e3-protocol.md).
- *
- * Latency is measured without trusting the phone's clock. The server stamps dispatch and
- * the arrival of the phone's receipt, both on ONE clock; the phone reports how long it
- * held the message before uploading the receipt, measured on ITS one clock
- * (elapsedRealtime, which keeps counting in deep sleep). Neither subtraction mixes clocks.
- * See e3-protocol.md section 4 for why the result is an upper bound.
- *
- * Trials run only in demo households, and every trial notification says [TEST].
- */
+// E3 sends 50 high priority pushes to a responder phone in doze, with targets of a median
+// of at most 5 s, a p90 of at most 15 s and nothing lost. these are targets, and nothing is
+// measured until it runs on real phones
+//
+// latency never trusts the phone's wall clock. the server stamps the dispatch and the
+// arrival of the receipt on one clock, and the phone reports how long it held the message on
+// its own elapsed clock, so no subtraction mixes clocks. e3-protocol.md section 4 explains
+// why the result is an upper bound. trials only run in demo households and say [TEST]
 const trialRef = (deps: Deps, hid: string, trialId: string) =>
   paths.household(deps.db, hid).collection("e3Trials").doc(trialId);
 
-/** Called by the E3 driver (server side, never a client). */
+// called by the e3 driver on the server and never by a client
 export async function sendTrial(
   deps: Deps, args: { hid: string; targetUid: string; runId: string; index: number },
 ): Promise<{ trialId: string; tokens: number; accepted: number; errorCodes: string[] }> {
@@ -35,7 +30,7 @@ export async function sendTrial(
   if ((await ref.get()).exists) throw conflict(`Trial ${trialId} already exists; trials are never re-sent under the same ID.`);
   const tokens = await tokensOf(deps, args.hid, args.targetUid);
   const dispatchedAtMs = deps.clock.nowMs();
-  // Written BEFORE sending, so a trial whose send crashes still exists and is counted lost.
+  // written before sending so a trial whose send crashes still exists and counts as lost
   await ref.set({
     runId: args.runId, index: args.index, targetUid: args.targetUid,
     dispatchedAt: Timestamp.fromMillis(dispatchedAtMs), dispatchedAtMs, tokens: tokens.length,
@@ -64,10 +59,8 @@ export async function sendTrial(
   return { trialId, tokens: tokens.length, accepted, errorCodes };
 }
 
-/**
- * The responder phone's receipt for one trial. Only the trial's target can file it. The
- * first receipt is kept; later ones are counted, never overwrite it.
- */
+// only the trial's target can file a receipt. the first one is kept and later ones are only
+// counted
 export async function trialReceipt(deps: Deps, caller: Caller | undefined, raw: unknown) {
   const uid = requireCaller(caller);
   const o = obj(raw, "request", [
@@ -90,7 +83,7 @@ export async function trialReceipt(deps: Deps, caller: Caller | undefined, raw: 
     receivedWallMs: o.receivedWallMs === undefined || o.receivedWallMs === null ? null : int(o.receivedWallMs, "receivedWallMs", 0, big),
     notificationPosted: bool(o.notificationPosted, "notificationPosted"),
     appState: o.appState === undefined ? null : str(o.appState, "appState", 20),
-    // Unknown is null, never false (same rule as the heartbeat schema).
+    // unknown stays null and never becomes false
     deviceIdle: optBool("deviceIdle"), powerSave: optBool("powerSave"),
   };
   const ref = trialRef(deps, hid, trialId);
@@ -106,12 +99,9 @@ export async function trialReceipt(deps: Deps, caller: Caller | undefined, raw: 
   });
 }
 
-/**
- * Clock-offset probe (Cristian's method), for the SECONDARY latency estimate only. The
- * phone notes its wall time before (t0) and after (t3) this call; the offset of its
- * clock from the server's is estimated as serverMs - (t0 + t3) / 2, uncertain by
- * +/- (t3 - t0) / 2. The primary E3 measure does not depend on it.
- */
+// a cristian clock offset probe for the secondary estimate only. the phone notes its wall
+// time before and after the call, and the offset is serverMs minus their midpoint with an
+// uncertainty of half the round trip. the primary measure does not use it
 export async function timeSync(deps: Deps, caller: Caller | undefined) {
   requireCaller(caller);
   return { serverMs: deps.clock.nowMs() };

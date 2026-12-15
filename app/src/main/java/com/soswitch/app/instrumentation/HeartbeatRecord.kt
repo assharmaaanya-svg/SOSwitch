@@ -1,13 +1,7 @@
 package com.soswitch.app.instrumentation
 
-/**
- * One heartbeat row, as data, so the 34-field ordering can be unit-tested instead of
- * being trusted inline in the service. A mismatch between the header and the row would
- * shift every column after the error and silently mislabel the data.
- *
- * Nullable fields mean NOT MEASURED and are written as empty fields, never as zero or
- * false. See [HeartbeatSchema].
- */
+// one heartbeat row kept as data so the column order can be tested instead of trusted.
+// a mismatch with the header would shift every later column and mislabel the data
 data class HeartbeatRecord(
     // identity
     val sessionId: String,
@@ -45,7 +39,6 @@ data class HeartbeatRecord(
     val intervals: SampleIntervalStats,
     val outOfOrder: Int
 ) {
-    /** Fields in exactly the order of [HeartbeatSchema.HEARTBEAT_COLUMNS]. */
     fun toFields(): List<String> = listOf(
         HeartbeatSchema.SCHEMA_VERSION.toString(),
         HeartbeatSchema.field(sessionId),

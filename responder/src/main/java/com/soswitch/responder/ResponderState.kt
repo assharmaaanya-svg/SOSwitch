@@ -3,11 +3,8 @@ package com.soswitch.responder
 import android.content.Context
 import androidx.core.content.edit
 
-/**
- * The little the responder app keeps on the phone: its push token and the households it
- * has joined. Households are added when an invite is accepted, which needs the onboarding
- * screen (not built yet, awaiting a sketch).
- */
+// the push token and the households this phone has joined. households are added when an
+// invite is accepted, which needs the onboarding screen that is still waiting for a sketch
 class ResponderState(context: Context) {
     private val prefs = context.getSharedPreferences("soswitch_responder", Context.MODE_PRIVATE)
 

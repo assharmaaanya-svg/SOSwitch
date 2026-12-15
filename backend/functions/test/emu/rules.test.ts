@@ -8,11 +8,8 @@ import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, collectionGroup, query, where,
 } from "firebase/firestore";
 
-/**
- * Security rules, tested directly against the emulator with real client SDK requests.
- * Each "cannot" in the requirement list has at least one test here, and every collection
- * is checked for client writes, which must all fail.
- */
+// rules tested with real client sdk requests. every cannot in the requirements has at least
+// one test and every collection is checked for client writes, which must all fail
 let env: RulesTestEnvironment;
 const H = "hRulesA";
 const OTHER = "hRulesB";

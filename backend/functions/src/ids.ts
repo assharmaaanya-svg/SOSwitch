@@ -1,24 +1,19 @@
 import { createHash, randomBytes } from "node:crypto";
 
-/**
- * XII.3: the incident ID is hash(deviceId, localIncidentSeq), so however many times a
- * phone retries one upload, it names one incident. The separator cannot occur inside a
- * validated deviceId ([A-Za-z0-9_-]), so ("a", 12) and ("a1", 2) cannot collide.
- */
+// the incident id is a hash of the device id and its local incident number, so however often
+// a phone retries one upload it names one incident. the separator cannot appear in a valid
+// device id, so a and 12 can never collide with a1 and 2
 export function incidentId(deviceId: string, localSeq: number): string {
   return "i_" + createHash("sha256").update(`${deviceId}:${localSeq}`).digest("hex").slice(0, 40);
 }
 
-/** Server-generated identifiers. Never accepted from clients. */
+// generated on the server and never accepted from clients
 export function newId(prefix: string): string {
   return prefix + "_" + randomBytes(12).toString("base64url");
 }
 
-/**
- * Invite codes: 10 characters from an unambiguous alphabet, about 50 bits of entropy.
- * Only the SHA-256 of the code is stored, so a database reader cannot use a pending
- * invite.
- */
+// ten characters from an unambiguous alphabet give about 50 bits, and only the hash is
+// stored so someone reading the database cannot use a pending invite
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 export function newInviteCode(): string {
   const b = randomBytes(10);
@@ -28,7 +23,7 @@ export function inviteKey(code: string): string {
   return createHash("sha256").update(code.trim().toUpperCase()).digest("hex");
 }
 
-/** A token is stored under its hash, never as a document ID. */
+// tokens are stored under their hash and never used as a document id
 export function tokenKey(token: string): string {
   return createHash("sha256").update(token).digest("hex").slice(0, 32);
 }

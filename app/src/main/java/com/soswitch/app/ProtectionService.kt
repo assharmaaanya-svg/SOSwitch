@@ -30,20 +30,15 @@ import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.Executors
 
-/**
- * Experimental foreground monitoring service.
- *
- * THREADING INVARIANT. `onSensorChanged`, the heartbeat runnable, the live-update
- * runnable and the transition receiver all run on the MAIN looper:
- * `registerListener` is called without a Handler, so SensorManager delivers on the main
- * looper, and both Handlers are built from `Looper.getMainLooper()`. There is therefore
- * one thread touching the counters and no lock is needed. Only immutable captured values
- * cross to [logWriter]. If any of those ever moves to its own thread, the counters and
- * [sampleIntervals] need synchronising.
- *
- * This writes schema version 3; see [HeartbeatSchema] for why, and for the rule that an
- * unavailable measurement is an empty field rather than a zero.
- */
+// experimental foreground monitoring service
+//
+// the sensor callback, both heartbeat runnables and the transition receiver all run on the
+// main looper because registerListener gets no handler and both handlers use the main
+// looper. only one thread touches the counters so no lock is needed. if any of them moves to
+// its own thread the counters and sampleIntervals will need synchronising
+//
+// the log format and the rule that an unmeasured value is an empty field are explained in
+// HeartbeatSchema
 class ProtectionService : Service(), SensorEventListener {
 
     private val handler = Handler(Looper.getMainLooper())
@@ -64,19 +59,13 @@ class ProtectionService : Service(), SensorEventListener {
     private val sessionId = UUID.randomUUID().toString()
     private val logWriter = Executors.newSingleThreadExecutor()
 
-    // ---- experiment configuration, supplied per session ----------------------------
 
-    /** Names the experiment, so a retrieved file says what it is. */
     private var sessionLabel = HeartbeatSchema.DEFAULT_SESSION_LABEL
 
-    /**
-     * Whether this session should REQUEST the partial wake lock. Experiment 007 runs with
-     * it false (control) and 008 with it true (intervention), from the same APK so nothing
-     * else can differ between the two.
-     */
+    // experiment 007 runs with this off and 008 with it on, from the same apk, so the wake
+    // lock is the only thing that differs between them
     private var wakeLockRequested = true
 
-    // ---- instrumentation state -----------------------------------------------------
 
     private var appVersion: String? = null
     private var bootId: Long? = null
@@ -84,18 +73,15 @@ class ProtectionService : Service(), SensorEventListener {
     private var lockAcquiredAtMs: Long? = null
     private var lockReleasedAtMs: Long? = null
 
-    /** When the heartbeat that is about to run was due. Null for the first one. */
+    // null for the first heartbeat because nothing was due before it
     private var expectedHeartbeatAtMs: Long? = null
 
     private val sampleIntervals = SampleIntervalAccumulator()
 
     private var transitionSeq = 0
 
-    /**
-     * Records power-environment changes AS THEY HAPPEN. A 60-second snapshot can miss a
-     * screen that woke and slept again between heartbeats, which would leave a broken run
-     * looking clean.
-     */
+    // power changes are logged as they happen because a screen that wakes and sleeps again
+    // between heartbeats would otherwise leave a broken run looking clean
     private val transitionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (val action = intent?.action) {
@@ -136,10 +122,8 @@ class ProtectionService : Service(), SensorEventListener {
 
             saveHeartbeat(uptime, firedAt)
 
-            // Scheduling is UNCHANGED from the earlier builds on purpose: altering it
-            // would change what experiments 007 and 008 measure relative to 003, 005 and
-            // 006. The expected time for the NEXT heartbeat is simply this one plus the
-            // interval, which is what makes the delay figure meaningful.
+            // scheduling is deliberately the same as in earlier builds so 007 and 008 stay
+            // comparable with 003 005 and 006
             expectedHeartbeatAtMs = firedAt + HEARTBEAT_INTERVAL_MS
             handler.postDelayed(this, HEARTBEAT_INTERVAL_MS)
         }
@@ -193,9 +177,8 @@ class ProtectionService : Service(), SensorEventListener {
                 lockAcquiredAtMs = SystemClock.elapsedRealtime()
                 Log.d("SOSwitch", "Wake lock acquired: ${wakeLock?.isHeld}")
             } else {
-                // The control arm. No lock object exists, so lock_held is reported as
-                // false rather than unknown: we know it is not held, because none was
-                // requested.
+                // in the control arm no lock was requested, so not held is known rather than
+                // unknown
                 Log.d("SOSwitch", "Wake lock DISABLED for this session (control arm)")
             }
 
@@ -204,7 +187,7 @@ class ProtectionService : Service(), SensorEventListener {
             val accelerometer =
                 sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
 
-            // The MODE constant, not a duration. HeartbeatSchema maps it to microseconds.
+            // this is the mode constant and HeartbeatSchema turns it into a period
             requestedDelayMode = SensorManager.SENSOR_DELAY_GAME
 
             val registered = accelerometer != null &&
@@ -241,8 +224,7 @@ class ProtectionService : Service(), SensorEventListener {
             addAction(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED)
         }
 
-        // targetSdk is above 33, so the export flag is required. These are protected
-        // system broadcasts, so NOT_EXPORTED is correct.
+        // these are protected system broadcasts so they never need to be exported
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(transitionReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
@@ -251,7 +233,7 @@ class ProtectionService : Service(), SensorEventListener {
         }
     }
 
-    // ---- power-environment reads; null means NOT MEASURABLE, never false -------------
+    // each of these returns null when the platform cannot tell us, never false
 
     private fun readPowerSave(): Boolean? = try {
         powerManager.isPowerSaveMode
@@ -287,7 +269,6 @@ class ProtectionService : Service(), SensorEventListener {
         null
     }
 
-    /** Battery level and plug state from the sticky broadcast. No permission needed. */
     private fun readBattery(): Pair<Boolean?, Int?> = try {
         val status = registerReceiver(
             null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)
@@ -296,8 +277,8 @@ class ProtectionService : Service(), SensorEventListener {
         val level = status?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val scale = status?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
 
-        // "On a cable", which is the condition the protocol states, rather than "current
-        // is flowing": a full battery on a cable still invalidates an unplugged run.
+        // the protocol cares whether a cable is attached, and a full battery on a cable still
+        // spoils an unplugged run even though no current flows
         val onPower = if (plugged >= 0) plugged > 0 else null
         val percent = if (level >= 0 && scale > 0) (level * 100) / scale else null
         onPower to percent
@@ -333,8 +314,8 @@ class ProtectionService : Service(), SensorEventListener {
 
     private fun saveHeartbeat(uptime: Long, firedAtMs: Long) {
 
-        // Everything is read HERE, on the heartbeat thread, so each value describes the
-        // heartbeat instant rather than whenever the IO executor happens to run.
+        // values are read here so they describe the heartbeat moment and not whenever the
+        // writer thread gets round to it
         val timestamp = Instant.now().toString()
         val count = heartbeatCount
         val samples = motionSamples
@@ -346,9 +327,8 @@ class ProtectionService : Service(), SensorEventListener {
         val expected = expectedHeartbeatAtMs
         val delay = HeartbeatSchema.schedulingDelayMs(expected, firedAtMs)
 
-        // isHeld reports that the lock was requested and not released or timed out. It is
-        // NOT evidence that the platform honoured it continuously; only the dual clock
-        // above can speak to that, which is why both are recorded.
+        // isHeld does not prove the platform honoured the lock the whole time, which is why
+        // the dual clock is recorded alongside it
         val lockHeld = if (wakeLockRequested) wakeLock?.isHeld else false
 
         val screenOn = powerManager.isInteractive
@@ -496,7 +476,7 @@ class ProtectionService : Service(), SensorEventListener {
         try {
             unregisterReceiver(transitionReceiver)
         } catch (e: IllegalArgumentException) {
-            // Not registered, for instance if onStartCommand never ran.
+            // it was never registered if onStartCommand did not run
             Log.w("SOSwitch", "transition receiver was not registered")
         }
 
@@ -516,10 +496,9 @@ class ProtectionService : Service(), SensorEventListener {
 
     companion object {
 
-        /** Names the experiment this session belongs to, e.g. "exp008-lock-on". */
         const val EXTRA_SESSION_LABEL = "session_label"
 
-        /** False runs the control arm with no partial wake lock. Default true. */
+        // false runs the control arm, and true is the default
         const val EXTRA_WAKE_LOCK_ENABLED = "wake_lock_enabled"
 
         private const val HEARTBEAT_INTERVAL_MS = 60_000L

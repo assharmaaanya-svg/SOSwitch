@@ -1,19 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Backup and device-transfer rules for Android 12+ (API 31+).
+    backup and device transfer rules for android 12 and newer
 
-    Decision 0005: personal routine history, and every personal statistical
-    distribution derived from it, stays on the device. It is excluded from BOTH
-    cloud backup and direct device-to-device transfer.
-
-    Device transfer is excluded as well as cloud backup, deliberately. Decision 0007
-    already accepts that a replaced phone starts without history and reports the
-    routine pathway honestly unarmed until it has some. Carrying the histogram to a new
-    device would reintroduce exactly the data movement 0005 rules out, for a
-    convenience the design does not need.
-
-    In place BEFORE any routine storage exists, so the default cannot leak it later.
-    Do not relax without a new decision record.
+    decision 0005 keeps routine history on the phone, so it is excluded from cloud backup
+    and from direct transfer to a new phone. decision 0007 already accepts that a new phone
+    starts without history, so carrying the histogram across would move exactly the data
+    0005 rules out for a convenience the design does not need. relaxing this needs a new
+    decision record
 -->
 <data-extraction-rules>
 

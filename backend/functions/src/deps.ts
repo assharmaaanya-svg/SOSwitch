@@ -4,7 +4,7 @@ import type { Clock } from "./clock";
 import type { NotificationTransport } from "./transport";
 import type { Scheduler } from "./scheduler";
 
-/** Everything a service needs from outside. Injected, so tests control all of it. */
+// everything a service needs from outside, injected so tests control all of it
 export interface Deps {
   db: Firestore;
   clock: Clock;
@@ -13,10 +13,7 @@ export interface Deps {
   config: BackendConfig;
 }
 
-/**
- * The authenticated caller, taken ONLY from the verified Firebase Auth token. A uid that
- * arrives in a request body is never used to decide who is acting.
- */
+// the caller comes only from the verified auth token and never from a uid in the request
 export interface Caller {
   uid: string;
 }

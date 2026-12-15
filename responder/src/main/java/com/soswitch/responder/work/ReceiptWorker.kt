@@ -23,15 +23,10 @@ import com.soswitch.responder.push.Capture
 import com.soswitch.responder.push.Receipts
 import java.util.concurrent.TimeUnit
 
-/**
- * Uploads one receipt or token, retrying with backoff until the network allows. Each job
- * has a unique name, so a receipt queued twice is uploaded once; the backend also keeps
- * the first receipt of each kind and ignores repeats.
- *
- * Expedited (VIII.5). On Android 12+ that needs no notification; on older versions
- * WorkManager may run it as a short foreground job, for which [getForegroundInfo]
- * supplies a minimal notification.
- */
+// each upload has a unique job name so a receipt queued twice is uploaded once, and the
+// backend also ignores repeats of a receipt it already has. expedited work needs no
+// notification on android 12 and newer, while older versions may run it as a short
+// foreground job, which is what getForegroundInfo is for
 class ReceiptWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
 
     override fun doWork(): Result {
@@ -45,7 +40,7 @@ class ReceiptWorker(context: Context, params: WorkerParameters) : Worker(context
         val (name, args) = when (d.getString(K_TYPE)) {
             TYPE_INCIDENT -> "receipt" to Receipts.incident(hid, d.getString(K_IID)!!, d.getString(K_KIND)!!, d.getLong(K_WALL, 0))
             TYPE_TRIAL -> "e3Receipt" to Receipts.deliveryTest(hid, d.getString(K_TRIAL)!!, captureOf(d),
-                // Read just before the upload: hold time is measured on this phone's own clock.
+                // read just before upload so the hold time comes from this phone's own clock
                 uploadElapsedMs = SystemClock.elapsedRealtime())
             TYPE_TOKEN -> "registerToken" to mapOf("householdId" to hid, "token" to d.getString(K_TOKEN)!!)
             else -> return Result.failure()
@@ -55,8 +50,8 @@ class ReceiptWorker(context: Context, params: WorkerParameters) : Worker(context
             Result.success()
         } catch (e: Exception) {
             val code = (e.cause as? FirebaseFunctionsException ?: e as? FirebaseFunctionsException)?.code
-            // A request the backend refuses on its merits will never succeed: stop. Anything
-            // else (network, timeout, server unavailable) is retried.
+            // a request refused on its merits will never succeed, while network and server
+            // trouble is worth retrying
             val permanent = code in setOf(
                 FirebaseFunctionsException.Code.INVALID_ARGUMENT, FirebaseFunctionsException.Code.NOT_FOUND,
                 FirebaseFunctionsException.Code.PERMISSION_DENIED, FirebaseFunctionsException.Code.FAILED_PRECONDITION,
@@ -86,7 +81,7 @@ class ReceiptWorker(context: Context, params: WorkerParameters) : Worker(context
         private const val K_STATE = "state"
         private const val TYPE_INCIDENT = "incident"; private const val TYPE_TRIAL = "trial"; private const val TYPE_TOKEN = "token"
 
-        /** Tri-state stored as an int, so "unknown" survives the trip and is not turned into false. */
+        // stored as an int so unknown survives the trip instead of becoming false
         private fun tri(b: Boolean?) = when (b) { null -> -1; false -> 0; true -> 1 }
         private fun untri(i: Int): Boolean? = when (i) { 0 -> false; 1 -> true; else -> null }
 

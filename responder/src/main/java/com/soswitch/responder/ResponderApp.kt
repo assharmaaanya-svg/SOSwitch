@@ -9,11 +9,8 @@ import com.google.firebase.FirebaseOptions
 import com.soswitch.responder.push.NotificationPlan
 import com.soswitch.responder.work.ReceiptWorker
 
-/**
- * The responder app: receives alerts for someone in the circle and reports back. It
- * senses nothing and has no access to the protected person's phone or data beyond what
- * the backend's rules allow a responder to read.
- */
+// the responder app receives alerts for someone in the circle and reports back. it senses
+// nothing and can only read what the backend rules allow a responder to see
 class ResponderApp : Application() {
     override fun onCreate() {
         super.onCreate()
@@ -25,8 +22,8 @@ class ResponderApp : Application() {
 
     private fun createChannels() {
         val nm = getSystemService(NotificationManager::class.java)
-        // VIII.5: emergency alerts on their own IMPORTANCE_HIGH channel, so a user who
-        // silences ordinary updates does not silence alerts with them.
+        // alerts get their own high importance channel so silencing ordinary updates never
+        // silences alerts too
         nm.createNotificationChannel(NotificationChannel(
             NotificationPlan.CHANNEL_ALERTS, getString(R.string.channel_alerts), NotificationManager.IMPORTANCE_HIGH,
         ).apply { description = getString(R.string.channel_alerts_description) })

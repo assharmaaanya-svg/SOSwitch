@@ -15,23 +15,19 @@ import { verifiedDevice } from "./devices";
 import { msOf, nowTs } from "../util";
 import type { EscalationTask } from "../scheduler";
 
-/**
- * The incident lifecycle (X.2, X.3, XII.3).
- *
- *   alerting --claim--> claimed --arrived--> arrived --resolve--> resolved
- *      ^                   |
- *      +-----release-------+          (any open state) --resolve--> resolved
- *
- * The backend never decides that a person needs help. It acts only on a report that the
- * phone's verification gate (VI.3) has already ended in an alert, and each report says
- * which gate exit it came from. The backend checks that claim for consistency; it cannot
- * prove the gate ran, and does not pretend to.
- *
- * "Dispatched" is never treated as success. The escalation timers look for a DEVICE
- * receipt (delivered) and a CLAIM, as X.2 requires.
- */
+// the incident lifecycle from X.2 X.3 and XII.3
+//
+//   alerting --claim--> claimed --arrived--> arrived --resolve--> resolved
+//      ^                   |
+//      +-----release-------+          (any open state) --resolve--> resolved
+//
+// the backend never decides that someone needs help. it only acts on a report saying the
+// phone's verification gate already ended in an alert, and checks that the trigger and the
+// gate exit are consistent, although it cannot prove the gate ran
+//
+// being dispatched never counts as success, so the escalation timers wait for a device
+// receipt and a claim as X.2 requires
 
-/** Which gate exits may accompany which trigger (VI.3). */
 const GATE_FOR: Record<Trigger, readonly GateOutcome[]> = {
   explicit_help: ["user_help", "cancel_window_elapsed"],
   checkin_timeout: ["checkin_timeout", "user_help"],
@@ -41,7 +37,7 @@ const GATE_FOR: Record<Trigger, readonly GateOutcome[]> = {
 
 const incRef = (deps: Deps, hid: string, iid: string) => paths.incident(deps.db, hid, iid);
 
-/** Timeline entries are numbered within the incident, so order never depends on clocks. */
+// timeline entries are numbered so their order never depends on a clock
 function timeline(
   tx: Transaction, deps: Deps, hid: string, iid: string, seq: number,
   ev: { type: string; by: string; detail?: Record<string, unknown> },
@@ -50,7 +46,7 @@ function timeline(
     { ...ev, seq, at: nowTs(deps) });
 }
 
-// ---------------------------------------------------------------------------- ingestion
+// ingestion
 
 export interface IngestResult {
   incidentId: string;
@@ -72,8 +68,8 @@ export async function ingestIncident(deps: Deps, caller: Caller | undefined, raw
   const key = incidentId(v.did, r.localSeq);
   const nowMs = deps.clock.nowMs();
   const now = Timestamp.fromMillis(nowMs);
-  // Evidence time is reconstructed from its age at upload, on the server's clock. The
-  // device's own wall time is stored as metadata only (XII.4).
+  // evidence time is rebuilt from its age at upload on the server clock, and the phone's own
+  // wall time is only kept as metadata as XII.4 asks
   const evidence = r.evidence.map((e) => ({
     type: e.type, group: e.group, score: e.score, at: Timestamp.fromMillis(nowMs - Math.round(e.ageSec * 1000)),
   }));
@@ -94,7 +90,7 @@ export async function ingestIncident(deps: Deps, caller: Caller | undefined, raw
       .sort((a, b) => a.data().openedAt.toMillis() - b.data().openedAt.toMillis())[0];
 
     if (open) {
-      // Merge (XII.3): one household, one incident, one fan-out.
+      // XII.3 merges reports so one household gets one incident and one fan-out
       const inc = open.data();
       const room = Math.max(0, LIMITS.maxEvidencePerIncident - inc.evidenceSummary.length);
       const sources: string[] = inc.sourceDevices.includes(v.did) ||
@@ -116,7 +112,7 @@ export async function ingestIncident(deps: Deps, caller: Caller | undefined, raw
       return { incidentId: open.id, created: false, merged: true, duplicate: false };
     }
 
-    // Rate limit NEW incidents only. A retry of an existing report is never limited.
+    // only new incidents are rate limited, never a retry of an existing report
     const rate = dev.incidentRate ?? { windowStartMs: 0, count: 0 };
     const inWindow = nowMs - rate.windowStartMs < deps.config.incidentRateWindowMs;
     if (inWindow && rate.count >= deps.config.incidentRateLimit) {
@@ -149,11 +145,8 @@ export async function ingestIncident(deps: Deps, caller: Caller | undefined, raw
   return result;
 }
 
-/**
- * Schedule the three X.2 timers for the incident's current round, once. Called after the
- * creating transaction commits; if it fails, the phone's retry finds the incident
- * unscheduled and schedules it then.
- */
+// schedules the three X.2 timers once per round after the creating transaction commits. if
+// this fails the phone's retry finds the incident unscheduled and schedules it then
 export async function ensureEscalationScheduled(deps: Deps, hid: string, iid: string): Promise<void> {
   const ref = incRef(deps, hid, iid);
   const inc = (await ref.get()).data();
@@ -168,7 +161,7 @@ async function scheduleRound(deps: Deps, hid: string, iid: string, round: number
   for (const [stage, delay] of stages) await deps.scheduler.schedule({ hid, iid, stage, round }, delay);
 }
 
-// ---------------------------------------------------------------------------- fan-out
+// fan-out
 
 function alertText(reason: string, person: string, primaryName: string | null): string {
   switch (reason) {
@@ -178,17 +171,13 @@ function alertText(reason: string, person: string, primaryName: string | null): 
   }
 }
 
-/**
- * Send whatever fan-out the incident is owed (XII.3 fanOut). Triggered by a write that
- * raises fanOutSeq above fanOutDoneSeq: creation, a tier raise, a release, an ETA expiry.
- *
- * Recipients: responders and admins in tiers up to the incident's tier who have not said
- * "I can't". For a new incident or a tier raise, only those not already alerted; after a
- * release or an ETA expiry, everyone eligible again, except the person who released.
- *
- * If two invocations race, a member can receive the same alert twice. That is accepted:
- * the alternative failure, a lease that silently drops an alert, is worse.
- */
+// sends whatever the incident is owed whenever fanOutSeq rises above fanOutDoneSeq, which
+// happens on creation, a tier raise, a release or an eta expiry
+//
+// a new incident or tier raise goes to eligible members not yet alerted, while a release or
+// eta expiry goes to everyone eligible again apart from whoever released. two racing runs can
+// send someone the same alert twice, which is accepted because a lease that silently drops an
+// alert would be worse
 export async function fanOutIfNeeded(deps: Deps, hid: string, iid: string): Promise<{ sentTo: string[] } | null> {
   const ref = incRef(deps, hid, iid);
   const inc = (await ref.get()).data();
@@ -203,10 +192,9 @@ export async function fanOutIfNeeded(deps: Deps, hid: string, iid: string): Prom
       deliveries.get(m.uid)?.response !== "cannot");
     const reason: string = inc.fanOutReason;
     const fresh = reason === "opened" || reason === "tier_raised";
-    // "Already alerted" means a previous attempt reached FCM. An attempt that failed
-    // because the transport itself was down does not count, so the platform's retry
-    // re-sends to exactly those members. (Defect found by the outage test: keying this on
-    // the mere existence of a delivery record skipped them for good.)
+    // only an attempt that reached fcm counts as alerted, so a retry after a transport outage
+    // reaches exactly the members who were missed. the outage test found that counting any
+    // delivery record skipped them for good
     const alreadySent = (uid: string) => {
       const d = deliveries.get(uid);
       return !!d && d.fcmLast?.transportFailed !== true;
@@ -230,18 +218,14 @@ export async function fanOutIfNeeded(deps: Deps, hid: string, iid: string): Prom
   return { sentTo };
 }
 
-// ---------------------------------------------------------------------------- escalation
+// escalation
 
-/** Evidence that the alert reached a member's device. Fields stay separate; this only reads them. */
 function reachedDevice(d: DocumentData | undefined): boolean {
   return !!d && !!(d.deliveredAt || d.notificationPostedAt || d.openedAt || d.respondedAt);
 }
 
-/**
- * One escalation timer firing (X.2). Safe to run twice, late, or after the incident has
- * moved on: it re-reads the incident and acts only if the condition still holds and the
- * task belongs to the current round.
- */
+// a timer can fire twice, late, or after the incident moved on, so it reads the incident
+// again and acts only if the condition still holds in the current round
 export async function escalate(deps: Deps, task: EscalationTask): Promise<{ raisedTo: number | null }> {
   const ref = incRef(deps, task.hid, task.iid);
   const tier1 = new Set((await listMembers(deps, task.hid)).filter((m) => m.tier === 1).map((m) => m.uid));
@@ -278,20 +262,16 @@ export async function escalate(deps: Deps, task: EscalationTask): Promise<{ rais
   });
 }
 
-// ---------------------------------------------------------------------------- responder actions
+// responder actions
 
 function common(raw: unknown, extra: string[]) {
   const o = obj(raw, "request", ["householdId", "incidentId", ...extra]);
   return { o, hid: id(o.householdId, "householdId"), iid: id(o.incidentId, "incidentId") };
 }
 
-/**
- * A device receipt (X.3): delivered, notification_posted or opened. A member can only
- * record receipts on their OWN delivery record, and only one that exists, i.e. for an
- * alert actually dispatched to them. The first report of each kind wins; repeats change
- * nothing. Receipts may arrive in any order and after resolution, and are kept as sent:
- * an "opened" receipt does not fill in "delivered".
- */
+// a member can only record receipts on their own delivery record for an alert that was
+// really sent to them. the first report of each kind wins, and receipts may arrive in any
+// order or after resolution and are kept as sent, so opened never fills in delivered
 export async function receipt(deps: Deps, caller: Caller | undefined, raw: unknown) {
   const uid = requireCaller(caller);
   const { o, hid, iid } = common(raw, ["kind", "deviceTimeMs"]);
@@ -323,12 +303,9 @@ interface RespondOutcome {
   claimVersion: number;
 }
 
-/**
- * "I'm going" / "I can't" (X.3). The claim is a transaction, so when several responders
- * answer at once exactly one becomes the primary responder; the others are recorded as
- * also going. The protected person is told someone is coming ONLY after a real claim
- * (X.4).
- */
+// the claim runs in a transaction so when several responders answer at once exactly one
+// becomes primary and the rest are recorded as also going. the protected person is only told
+// someone is coming after a real claim, as X.4 requires
 export async function respond(deps: Deps, caller: Caller | undefined, raw: unknown) {
   const uid = requireCaller(caller);
   const { o, hid, iid } = common(raw, ["response", "etaMinutes"]);
@@ -424,7 +401,7 @@ async function afterResponse(deps: Deps, hid: string, iid: string, out: RespondO
   });
 }
 
-/** The primary responder can no longer go (X.3): back to alerting, and re-escalate. */
+// the primary responder can no longer go, so the incident returns to alerting and escalates again
 export async function release(deps: Deps, caller: Caller | undefined, raw: unknown) {
   const uid = requireCaller(caller);
   const { hid, iid } = common(raw, []);
@@ -469,11 +446,8 @@ export async function arrived(deps: Deps, caller: Caller | undefined, raw: unkno
   return { ok: true };
 }
 
-/**
- * Close the incident and record its outcome (X.3, XIV). Allowed for the protected person,
- * an admin, or a responder who said they were going. Resolving twice is refused, not
- * repeated, so the first recorded outcome is the one kept.
- */
+// the protected person, an admin or a responder who said they were going can close the
+// incident. resolving twice is refused so the first recorded outcome is kept
 export async function resolve(deps: Deps, caller: Caller | undefined, raw: unknown) {
   const uid = requireCaller(caller);
   const { o, hid, iid } = common(raw, ["outcome"]);

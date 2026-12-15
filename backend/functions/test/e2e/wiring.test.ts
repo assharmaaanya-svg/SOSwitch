@@ -8,12 +8,9 @@ import { getFirestore as clientDb, connectFirestoreEmulator, doc, getDoc } from 
 import { initializeApp as adminInit, getApps } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 
-/**
- * End-to-end wiring through the Functions emulator: real callables, real auth tokens from
- * the Auth emulator, real rules, and the real Firestore trigger. It checks that the
- * deployed shape matches what the service tests exercise. It does NOT test FCM: in the
- * emulator the transport is log-only and reports every message as not accepted.
- */
+// runs real callables, real auth emulator tokens, real rules and the real trigger to check
+// the deployed shape matches what the service tests exercise. it does not test fcm because
+// the emulator transport reports every message as not accepted
 const PROJECT = "demo-soswitch";
 const apps: FirebaseApp[] = [];
 

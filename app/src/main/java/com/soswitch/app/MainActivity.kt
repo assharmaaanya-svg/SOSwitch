@@ -76,39 +76,24 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /**
-     * Starts monitoring, forwarding any experiment configuration that was supplied when
-     * this activity was launched.
-     *
-     * There is NO user interface for this, by design: the Start button is unchanged, and
-     * DESIGN.md governs anything a protected person would see. The configuration arrives
-     * from the launching intent instead, which is how the paired experiments 007 and 008
-     * run from one APK:
-     *
-     *   adb shell am start -n com.soswitch.app/.MainActivity \
-     *       --es session_label exp007-lock_off --ez wake_lock_enabled false
-     *
-     * With no extras the defaults apply: an unlabelled session WITH the wake lock
-     * requested, which reproduces every experiment from 004 onward.
-     */
-    /**
-     * A re-launch must replace the stored intent, or `getIntent()` would keep returning
-     * the one that first created this instance.
-     *
-     * Without this, arming experiment 007 with the wake lock disabled and later reopening
-     * the app from the launcher or from recents would resume this same instance still
-     * holding the 007 extras, and pressing Start would run the control arm while the
-     * operator believed they were running the intervention. That is a silent, invisible
-     * failure of a paired experiment, so it is closed in three places: here, by the
-     * single-use consumption in [launchProtectionService], and by the label and
-     * `lock_requested` written into every session's transition log so the arm can always
-     * be verified from the data rather than assumed.
-     */
+    // a relaunch has to replace the stored intent, otherwise reopening the app after arming
+    // 007 would keep the control settings and a run believed to be 008 would silently be
+    // the control arm. the extras are also single use and every session logs its own arm,
+    // so the arm can always be checked from the data
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
     }
 
+    // there is deliberately no screen for experiment settings because DESIGN.md governs
+    // anything the protected person sees. instead they arrive with the launching intent,
+    // which lets 007 and 008 run from one apk
+    //
+    //   adb shell am start -n com.soswitch.app/.MainActivity \
+    //       --es session_label exp007-lock_off --ez wake_lock_enabled false
+    //
+    // without extras the session is unlabelled and requests the wake lock, which matches
+    // every experiment from 004 onward
     private fun launchProtectionService() {
         val config = ExperimentConfig.of(
             rawLabel = intent?.getStringExtra(ProtectionService.EXTRA_SESSION_LABEL),
@@ -130,11 +115,9 @@ class MainActivity : ComponentActivity() {
             }
         )
 
-        // SINGLE USE. The configuration belongs to the session that was just started, not
-        // to this activity instance. Clearing it means a later Start that was not
-        // re-armed falls back to the documented defaults and is labelled "unlabelled",
-        // which is visible in the data, instead of quietly repeating the previous arm
-        // under its name.
+        // the settings belong to the session just started, so a later start that was not
+        // armed again falls back to the defaults and shows up as unlabelled instead of
+        // quietly repeating the previous arm
         intent?.removeExtra(ProtectionService.EXTRA_SESSION_LABEL)
         intent?.removeExtra(ProtectionService.EXTRA_WAKE_LOCK_ENABLED)
 

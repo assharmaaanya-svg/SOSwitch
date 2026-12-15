@@ -10,18 +10,13 @@ import { newId } from "../ids";
 import { householdText, label, pushToMembers } from "../notify";
 import { audit, msOf, nowTs } from "../util";
 
-/**
- * The protected person's phone(s): registration, signed heartbeats, pause/resume (XII.3).
- *
- * A device is identified by a key pair whose private half stays in the phone's keystore.
- * A request "from" a device is accepted only if (1) the caller is signed in as the
- * account that registered the device, (2) the device is not revoked, and (3) the payload
- * is signed by the registered key. So knowing another device's ID is useless, and so is
- * a valid signature replayed under someone else's account.
- *
- * Coverage (is the phone watching?) is kept apart from incidents (does someone need
- * help?). Nothing here opens, changes or closes an incident.
- */
+// registration, signed heartbeats and pausing for the protected person's phones
+//
+// a request from a device is accepted only when the caller is the account that registered
+// it, the device is not revoked and the payload is signed by its registered key, so knowing
+// another device's id or replaying its signature under another account achieves nothing
+//
+// coverage is kept apart from incidents, so nothing here opens or changes an incident
 
 export interface VerifiedDevice<T> {
   hid: string;
@@ -41,7 +36,7 @@ export async function verifiedDevice<T>(
   const did = id(head.deviceId, "deviceId");
   const snap = await paths.device(deps.db, hid, did).get();
   const device = snap.data();
-  // Unknown device, another account's device and a revoked device are indistinguishable.
+  // an unknown, foreign and revoked device all get the same answer so none can be probed
   if (!device || device.ownerUid !== uid || device.status === "revoked") throw denied();
   verifyDeviceSignature(bytes, env.sig, device.publicKey);
   await requireMember(deps, hid, uid, ["protected"]);
@@ -63,8 +58,8 @@ export async function registerDevice(deps: Deps, caller: Caller | undefined, raw
   await paths.device(deps.db, hid, did).set({
     type: "phone", ownerUid: uid, publicKey, appVersion, status: "active",
     registeredAt: now, lastHeartbeatAt: null, lastSeq: -1, heartbeatStatus: null,
-    // The watchdog measures silence from the later of the last heartbeat and this. A
-    // device that has never sent a heartbeat is therefore silent from registration.
+    // silence is measured from the later of the last heartbeat and this, so a device that
+    // never sends one is silent from registration
     watchFromAt: now, coverage: "online", coverageChangedAt: now,
     pausedUntil: null, offlineTransitions: [], digestUntil: null,
     incidentRate: { windowStartMs: 0, count: 0 },
@@ -86,11 +81,8 @@ export async function revokeDevice(deps: Deps, caller: Caller | undefined, raw: 
   return { ok: true };
 }
 
-/**
- * Pause monitoring for a bounded time (X: pause and auto-resume). A pause is NOT a
- * coverage loss: the watchdog stays quiet while paused, and the circle is told that
- * monitoring is paused rather than that the phone vanished.
- */
+// a pause is not a coverage loss, so the watchdog stays quiet and the circle hears that
+// monitoring is paused rather than that the phone vanished. the pause always ends on its own
 export async function setPaused(deps: Deps, caller: Caller | undefined, raw: unknown) {
   const uid = requireCaller(caller);
   const o = obj(raw, "request", ["householdId", "deviceId", "paused", "minutes"]);
@@ -124,11 +116,8 @@ async function notifyCoverage(deps: Deps, hid: string, text: string): Promise<vo
   await pushToMembers(deps, hid, to, "coverage", { title: label(t, "SOSwitch status"), body: label(t, text) });
 }
 
-/**
- * A signed heartbeat (XII.3, XVI.5). The sequence number must rise: a lower or repeated
- * one is a replay or an out-of-order delivery and changes nothing. The phone must keep
- * its sequence across restarts for this to hold.
- */
+// a lower or repeated sequence number is a replay or a late delivery and changes nothing, so
+// the phone has to keep its sequence across restarts
 export async function heartbeat(deps: Deps, caller: Caller | undefined, raw: unknown) {
   const v = await verifiedDevice(deps, caller, raw, heartbeatReport);
   const ref = paths.device(deps.db, v.hid, v.did);
@@ -156,17 +145,13 @@ export async function heartbeat(deps: Deps, caller: Caller | undefined, raw: unk
   return { accepted: result.accepted };
 }
 
-/**
- * The watchdog (XII.3): every minute, find phones that have gone silent.
- *
- * Silence of watchdogSilenceMs marks a phone offline and tells the circle once. The first
- * valid heartbeat marks it online again. If it flaps flapDigestThreshold times within
- * flapWindowMs, individual messages stop and one "unstable" message is sent instead, so
- * a bad connection cannot become a stream of alarms the circle learns to ignore.
- *
- * "Offline" means "SOSwitch cannot watch", never "something has happened". It is not an
- * incident and does not escalate.
- */
+// every minute the watchdog marks phones silent for watchdogSilenceMs as offline and tells
+// the circle once, and the next valid heartbeat brings them back online. after
+// flapDigestThreshold flaps in flapWindowMs it sends one unstable message instead, so a bad
+// connection cannot turn into a stream of messages people learn to ignore
+//
+// offline means SOSwitch cannot watch and never that something happened, so it is not an
+// incident and does not escalate
 export async function watchdog(deps: Deps): Promise<{ checked: number; wentOffline: number; resumed: number }> {
   const nowMs = deps.clock.nowMs();
   const now = Timestamp.fromMillis(nowMs);

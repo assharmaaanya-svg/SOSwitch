@@ -3,7 +3,7 @@ package com.soswitch.app.ui.theme
 import androidx.compose.ui.graphics.Color
 
 
-// Night Sky — Dark theme
+// night sky dark theme
 
 val DarkBg = Color(0xFF101418)
 val DarkSurface = Color(0xFF1A1F26)
@@ -15,7 +15,7 @@ val DarkStatusOk = Color(0xFF5FB58A)
 val DarkStatusWarn = Color(0xFFE0A84F)
 val DarkStatusAlert = Color(0xFFFF6B5A)
 
-// Night Sky — Light theme
+// night sky light theme
 
 val LightBg = Color(0xFFFAFAF7)
 val LightSurface = Color(0xFFFFFFFF)

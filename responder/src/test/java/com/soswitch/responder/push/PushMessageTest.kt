@@ -6,7 +6,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Parsing and notification planning for backend pushes. Synthetic payloads only. */
+// synthetic payloads only
 class PushMessageTest {
     private fun alert(over: Map<String, String> = emptyMap()) = mapOf(
         "schema" to "push/1", "kind" to "incident_alert", "hid" to "h_abc", "iid" to "i_0123",

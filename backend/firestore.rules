@@ -1,14 +1,10 @@
 rules_version = '2';
 
-// SOSwitch Firestore rules (architecture XII.2, XIII.3; decision 0012).
+// clients can read what their role allows and write nothing. every change goes through a
+// cloud function that checks membership and role itself, which rules out granting yourself
+// admin, writing an incident state, filing someone else's receipt or posing as a device
 //
-// The model is deliberately simple: clients may READ what their role allows and may
-// WRITE NOTHING. Every change goes through a Cloud Function, which checks the caller's
-// membership and role itself. This closes, by construction, the ways a client could
-// fabricate state: granting itself admin, writing an incident state, filing a receipt
-// for someone else, or impersonating a device.
-//
-// Anything not matched below is denied, including collection-group queries.
+// anything not matched below is denied, including collection group queries
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -25,7 +21,7 @@ service cloud.firestore {
       return isMember(hid) && get(memberPath(hid)).data.role in roles;
     }
 
-    // Which households I belong to. Mine only.
+    // only your own list of households
     match /users/{uid} {
       allow get: if signedIn() && request.auth.uid == uid;
     }
@@ -35,7 +31,7 @@ service cloud.firestore {
 
       match /members/{uid} {
         allow read: if isMember(hid);
-        // Push tokens: server only.
+        // push tokens are server only
         match /server/{doc} {
           allow read, write: if false;
         }
@@ -58,7 +54,7 @@ service cloud.firestore {
         }
       }
 
-      // Who did what, including every read of the private profile.
+      // who did what, including every read of the private profile
       match /audit/{entryId} {
         allow read: if hasRole(hid, ['protected', 'admin']);
       }
@@ -67,8 +63,8 @@ service cloud.firestore {
         allow read: if hasRole(hid, ['protected', 'admin']);
       }
 
-      // private/profile: never read directly. readProfile checks for an open incident
-      // and logs the read. incidentKeys: server idempotency records.
+      // the private profile is only read through readProfile, which checks for an open
+      // incident and logs the read, and incidentKeys are server idempotency records
       match /private/{doc} {
         allow read, write: if false;
       }

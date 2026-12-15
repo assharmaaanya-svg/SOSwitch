@@ -11,7 +11,7 @@ const incident = async (d: TestDeps, h: Household, iid: string) => (await paths.
 const delivery = async (d: TestDeps, h: Household, iid: string, uid: string) =>
   (await paths.delivery(d.db, h.hid, iid, uid).get()).data();
 
-// ------------------------------------------------------------------ ingestion and identity
+// ingestion and identity
 
 test("a verified report opens one incident: alerting, tier 1, server-timed evidence, three timers", async () => {
   const d = makeDeps();
@@ -152,7 +152,7 @@ test("network interruption: if scheduling fails after the incident commits, the 
   assert.deepEqual(d.scheduler.stages(retry.incidentId), ["deliver", "ack", "all"]);
 });
 
-// ------------------------------------------------------------------ escalation
+// escalation
 
 test("deliver timer: no tier-1 device receipt -> tier 2 is alerted; tier 1 is not re-sent", async () => {
   const d = makeDeps();
@@ -208,7 +208,7 @@ test("a timer that fires after a claim or a resolution does nothing", async () =
   assert.equal((await inc.escalate(d, { hid: h.hid, iid, stage: "eta", round: 1 })).raisedTo, null);
 });
 
-// ------------------------------------------------------------------ receipts
+// receipts
 
 test("receipts: own record only, only for an alert actually sent, first wins, order preserved, kinds never conflated", async () => {
   const d = makeDeps();
@@ -234,7 +234,7 @@ test("receipts: own record only, only for an alert actually sent, first wins, or
   assert.equal(others.deliveredAt, null, "nobody can file a receipt for anyone else");
 });
 
-// ------------------------------------------------------------------ claim race and lifecycle
+// claim race and lifecycle
 
 test("three responders claim at once: exactly one primary, the person is told once, X.4 holds before the claim", async () => {
   const d = makeDeps();
@@ -348,7 +348,7 @@ test("the protected person can close their own alert ('I'm OK') at any point", a
   assert.equal(d.transport.ofKind("incident_update").length, 3, "everyone alerted is told it is closed");
 });
 
-// ------------------------------------------------------------------ transport failures
+// transport failures
 
 test("transport outage: fan-out throws so the platform retries, and the retry sends what is still owed", async () => {
   const d = makeDeps();

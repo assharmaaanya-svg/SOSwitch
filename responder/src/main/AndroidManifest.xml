@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Android 13+: alerts are invisible until the user grants this at runtime. The
-         request needs a screen, which waits for Aanya's sketch (CLAUDE.md, DESIGN.md).
-         Until then every receipt reports notificationPosted = false when it is denied. -->
+    <!-- on android 13 and newer alerts stay invisible until this is granted at runtime, and
+         asking needs a screen that waits for a sketch, so until then receipts report that
+         nothing was posted -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.INTERNET" />
 
