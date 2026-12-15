@@ -180,6 +180,31 @@ class DetectionController(
         return evaluate(nowMs)
     }
 
+    // after a restart the saved verification state is put back, so a deadline the person was
+    // already given is kept rather than started again. it is also how an incident closed outside
+    // the gate, by the person or by the backend, reaches the controller. returning to monitoring
+    // clears evidence exactly as handleEvent does, so an old episode cannot start a new check-in
+    fun restore(
+        snapshot: EmergencySnapshot,
+        nowMs: Long
+    ) {
+
+        validateTime(nowMs)
+
+        require(snapshot.enteredAtMs in 0L..nowMs)
+
+        if (
+            emergency.state != EmergencyState.MONITORING &&
+            snapshot.state == EmergencyState.MONITORING
+        ) {
+            evidenceStore.clear()
+        }
+
+        emergency = snapshot
+
+        lastEvaluationMs = nowMs
+    }
+
     fun handleEvent(
         event: EmergencyEvent,
         nowMs: Long

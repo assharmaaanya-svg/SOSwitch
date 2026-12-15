@@ -46,7 +46,7 @@ python3 -I backend/e3/test_analyse_e3.py
 
 `npm test` runs unit, emulator and end-to-end suites in that order. The emulators start
 and stop by themselves; the first run downloads the emulator JARs. Expected on
-15 December 2026: unit 13, emulator 53, end-to-end 2, all passing.
+15 December 2026, after decisions 0013 to 0017: unit 13, emulator 67, end to end 2, E3 analysis 22, all passing. (The first measurement that day was unit 13, emulator 53, end to end 2.)
 
 ## What the tests do not show
 

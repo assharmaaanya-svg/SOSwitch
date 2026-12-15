@@ -206,6 +206,13 @@ M5 routine: `h=(day-1)*24+hour` with Monday=1, Sunday=7; index 0..167. For histo
 
 ## 6. Verified software evidence and test baseline
 
+**Baseline after the persistence milestone, MEASURED 15 December 2026** (decisions 0013
+to 0017): Android app **230** (192 plus 38 incident persistence tests), responder 14,
+backend unit 13, emulator 67, end to end 2, E3 analysis 22. All passing, 0 skipped, run with
+`--rerun-tasks`, the app's source `@Test` count matching the XML. Evidence:
+`~/Desktop/SOSwitch-Evidence/2026-12-15-persistence/`. Simulated clocks, storage and backend
+only: nothing in this milestone has run on a phone.
+
 **Backend baseline, MEASURED 15 December 2026** (decision 0012): unit 13, emulator 53
 (rules 9, households 12, incidents 21, coverage and E3 11), end-to-end 2, E3 analysis 11
 -- all passing, 0 skipped, source counts matching. Android unchanged at **192**, re-run
@@ -263,7 +270,20 @@ exit-info` FIRST). Priority (4), E3 infrastructure, was advanced on the laptop: 
 foundation, incident lifecycle and E3 harness are built and tested in the emulators
 (0012). Responder app `:responder` added without screens (0012 Addendum A; 9 tests;
 Firebase BoM pinned to 34.19.0 because 35.x needs Kotlin 2.4). Not yet built: responder
-screens (need Aanya's sketch), protected-app signing client.
+screens (need Aanya's sketch).
+
+**Status later on 15 December 2026.** Comments rewritten to the standards in section 9
+(05edab0). Medical notes removed from the backend (0013). A retried fan out no longer
+re-alerts people already reached, and the responder drops duplicate copies (0014). A
+duplicated ETA task no longer re-alerts the circle, and two lifecycle changes are
+**proposed in 0015 and await Aanya's decision** (takeover after an ETA expires, and what a
+report more than 120 s into an open incident should do). The E3 bound is derived with clock
+drift and three analysis defects are fixed (0016). A deployment guide with the Doha region
+check is in `docs/deployment/` (nothing deployed, billing still postponed). The protected
+phone now saves its verification state, recovers after process death and reboot, and
+uploads alerts through a durable signed outbox (0017, package
+`com.soswitch.app.incident`). **The reboot rule in 0017 section 3 awaits Aanya's review.**
+No real transport exists until a Firebase project does, so uploads wait in the outbox.
 
 **Priorities as at 12 December 2026 (decision 0010), in order: (1) retrieve and analyse Experiment 006 from the Realme device; (2) establish whether the partial wake lock meaningfully improved background monitoring coverage; (3) prepare the formal E1 background reliability experiment; (4) establish E3 notification-delivery infrastructure; (5) begin privacy-preserving routine data collection once monitoring reliability permits.** No further large M5 research cycle. December's main gates are phone feasibility (E1) and push reliability (E3), not endlessly adding synthetic tests. Laptop-only mathematical work was advanced because phone was unavailable. Avoid gold-plating or speculative features. If owner wants a broader implementation batch, give explicit file plan/acceptance tests, finish one coherent milestone, stop for review rather than unbounded autonomous work.
 
