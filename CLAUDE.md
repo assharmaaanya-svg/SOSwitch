@@ -57,6 +57,15 @@ Do not add cameras, room hardware, watches, background location tracking, automa
 open app/build/reports/tests/testDebugUnitTest/index.html
 ```
 
+Backend (added 15 December 2026; decision 0012, `backend/README.md`). Node 22 is a
+user-local, checksum-verified install under `~/.local/node`; `env.sh` puts it and
+Android Studio's JDK on PATH for one shell only:
+
+```bash
+. backend/scripts/env.sh && (cd backend/functions && npm ci && npm test)
+python3 -I backend/e3/test_analyse_e3.py
+```
+
 If modules change, update these commands explicitly. Tests belong under `src/test`, not `src/main`. Use real XML/HTML results, not just BUILD SUCCESSFUL, for test-count claims. Up-to-date tasks can reuse results; use `--rerun-tasks` when a fresh baseline is necessary. Preserve original reports outside generated build folders; no overwriting historical evidence. A failed build is a finding, not permission to weaken an assertion. Read the first error, fix root cause, retest.
 
 ## 4. Current implementation snapshot: Android infrastructure (9 December)
@@ -196,6 +205,14 @@ M5 routine: `h=(day-1)*24+hour` with Monday=1, Sunday=7; index 0..167. For histo
 
 ## 6. Verified software evidence and test baseline
 
+**Backend baseline, MEASURED 15 December 2026** (decision 0012): unit 13, emulator 53
+(rules 9, households 12, incidents 21, coverage and E3 11), end-to-end 2, E3 analysis 11
+-- all passing, 0 skipped, source counts matching. Android unchanged at **192**, re-run
+with `--rerun-tasks`. Evidence: `~/Desktop/SOSwitch-Evidence/2026-12-15-backend-foundation/`.
+These are software tests on synthetic data: they establish nothing about real push
+delivery, Doze or detection. **E3 is NOT done**: it needs a real Firebase project
+(Aanya's billing decision, 0012 §6), the responder app, and a second physical phone.
+
 **MEASURED 12 December 2026 after schema v4: 192 tests, 0 failures, 0 errors, 0 skipped** (189 at the instrumentation milestone, plus 3 for the v4 delay-mode split). Earlier figure: **189 tests, 0 failures, 0 errors, 0 skipped**, `:app:assembleDebug` succeeding (app-debug.apk 11,774,136 bytes). Source `@Test` count 189 matches the XML. The **143-test baseline is preserved intact** -- every earlier class retains its exact count, verified class by class -- and the 46 added are `HeartbeatSchemaTest` (23), `SampleIntervalTest` (19) and `ExperimentConfigTest` (4). The detection engine, M5, fusion parameters and verification gate were NOT touched in this milestone.
 
 The latest actual Gradle screenshot (10 Dec, 11:35 GST) establishes **89 passed, 0 failures, 0 skipped, 1.208 s reported duration**, 88 custom tests and one default example test. Earlier screenshot (11:12 GST) establishes 75 passed (74 custom), zero failed/skipped, 0.623 s. The newer screenshot includes timeout correction and optimisation. Raw stdout for the equivalence suite was supplied by Aanya.
@@ -238,6 +255,12 @@ Then propose the smallest next change. If the code matches the snapshot and owne
 2. Integrate prequalified inactivity into controller via verification gate only; design duplicate/rearm behavior for a single continuous inactivity episode, no active deadline extension, respect coverage/unknown context. Add integration tests, preserve reasons and avoid mixing inactivity override with duplicate routine LLR. Do not fabricate actual history. Document decisions before integrating.
 3. Wire personalised countdown config from existing calculator, test actual deadline derivation. Design and test event capture/processing, state persistence/recovery, serial event loop, coverage/incident separation and user responses. Keep external alerts disabled until safe test-mode integration. Work in small reviewed steps.
 4. Establish reproducible test evidence, decision records and a Git checkpoint with Aanya's approval. Do not commit as if tests ran if they did not. If actual phone available, prioritise Experiment 006 retrieval and E1/E3 infrastructure even before further core refinements.
+
+**Status 15 December 2026:** with the Realme unavailable, 007/008 stay PENDING exactly as
+prepared (session `15e1f85b` started 13 December; on reconnection save `dumpsys activity
+exit-info` FIRST). Priority (4), E3 infrastructure, was advanced on the laptop: backend
+foundation, incident lifecycle and E3 harness are built and tested in the emulators
+(0012). Not yet built: Android responder app, protected-app signing client.
 
 **Priorities as at 12 December 2026 (decision 0010), in order: (1) retrieve and analyse Experiment 006 from the Realme device; (2) establish whether the partial wake lock meaningfully improved background monitoring coverage; (3) prepare the formal E1 background reliability experiment; (4) establish E3 notification-delivery infrastructure; (5) begin privacy-preserving routine data collection once monitoring reliability permits.** No further large M5 research cycle. December's main gates are phone feasibility (E1) and push reliability (E3), not endlessly adding synthetic tests. Laptop-only mathematical work was advanced because phone was unavailable. Avoid gold-plating or speculative features. If owner wants a broader implementation batch, give explicit file plan/acceptance tests, finish one coherent milestone, stop for review rather than unbounded autonomous work.
 
