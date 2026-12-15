@@ -65,6 +65,7 @@ Android Studio's JDK on PATH for one shell only:
 . backend/scripts/env.sh && (cd backend/functions && npm ci && npm test)
 python3 -I backend/e3/test_analyse_e3.py
 ./gradlew :responder:testDebugUnitTest :responder:assembleDebug
+./gradlew :app:assembleDebugAndroidTest   # instrumented tests, run on a device or emulator
 ```
 
 If modules change, update these commands explicitly. Tests belong under `src/test`, not `src/main`. Use real XML/HTML results, not just BUILD SUCCESSFUL, for test-count claims. Up-to-date tasks can reuse results; use `--rerun-tasks` when a fresh baseline is necessary. Preserve original reports outside generated build folders; no overwriting historical evidence. A failed build is a finding, not permission to weaken an assertion. Read the first error, fix root cause, retest.
@@ -206,6 +207,15 @@ M5 routine: `h=(day-1)*24+hour` with Monday=1, Sunday=7; index 0..167. For histo
 
 ## 6. Verified software evidence and test baseline
 
+**Baseline after the failure mode audit, MEASURED 15 December 2026** (decision 0018 and
+`docs/audit/2026-12-15-failure-mode-audit.md`): Android app **232**, responder **19**,
+backend unit 13, emulator **71**, end to end 2, E3 analysis 22, all passing with
+`--rerun-tasks` and 0 skipped. **Android emulator only:** 7 instrumented tests (Room, the
+keystore, recovery across a database reopen) passed on a headless Pixel_8 AVD, API 37, run
+with `adb shell am instrument` after `./gradlew --stop` to save memory. Evidence:
+`~/Desktop/SOSwitch-Evidence/2026-12-15-failure-audit/`. Physical device checklist:
+`docs/experiments/physical-device-checklist.md`; helper `tools/device/session.sh`.
+
 **Baseline after the persistence milestone, MEASURED 15 December 2026** (decisions 0013
 to 0017): Android app **230** (192 plus 38 incident persistence tests), responder 14,
 backend unit 13, emulator 67, end to end 2, E3 analysis 22. All passing, 0 skipped, run with
@@ -282,7 +292,13 @@ drift and three analysis defects are fixed (0016). A deployment guide with the D
 check is in `docs/deployment/` (nothing deployed, billing still postponed). The protected
 phone now saves its verification state, recovers after process death and reboot, and
 uploads alerts through a durable signed outbox (0017, package
-`com.soswitch.app.incident`). **The reboot rule in 0017 section 3 awaits Aanya's review.**
+`com.soswitch.app.incident`). **The reboot rule in 0017 section 3 awaits Aanya's review.** The failure mode audit
+of the same day recommends decisions for 0013, 0015 and 0017 (section 4, none implemented)
+and confirms one unsafe behaviour, F5: a phone that loses its incident counter while keeping
+its device id has its next emergency swallowed as a duplicate of an old incident. The
+proposed fix is to store identity and counter together and never enable destructive Room
+migration. **On reconnecting the Realme, follow section 0 of the checklist and do not
+reinstall the app before 007 and 008 are finished.**
 No real transport exists until a Firebase project does, so uploads wait in the outbox.
 
 **Priorities as at 12 December 2026 (decision 0010), in order: (1) retrieve and analyse Experiment 006 from the Realme device; (2) establish whether the partial wake lock meaningfully improved background monitoring coverage; (3) prepare the formal E1 background reliability experiment; (4) establish E3 notification-delivery infrastructure; (5) begin privacy-preserving routine data collection once monitoring reliability permits.** No further large M5 research cycle. December's main gates are phone feasibility (E1) and push reliability (E3), not endlessly adding synthetic tests. Laptop-only mathematical work was advanced because phone was unavailable. Avoid gold-plating or speculative features. If owner wants a broader implementation batch, give explicit file plan/acceptance tests, finish one coherent milestone, stop for review rather than unbounded autonomous work.
