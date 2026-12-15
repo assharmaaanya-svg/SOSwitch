@@ -199,6 +199,26 @@ class IncidentRecoveryTest {
         assertEquals(EmergencyState.MONITORING, (store.load() as StoredEmergency.Valid).value.state)
     }
 
+    // the controller moves on even when the save fails, and the next result it reports is saved
+    // then. checked here for the alert, where a lost save would matter most
+    @Test
+    fun aFailedSaveOfTheAlertIsMadeGoodOnTheNextTick() {
+        val (p, c) = started()
+        startCheckIn(p)
+        clock.advance(30_000)
+        store.failNextCommit = true
+        try {
+            p.tick()
+        } catch (e: IllegalStateException) {
+        }
+        assertEquals(EmergencyState.CHECK_IN, c.current.state)
+        assertTrue(store.outbox().isEmpty())
+        clock.advance(1_000)
+        p.tick()
+        assertEquals(EmergencyState.ALERTING, c.current.state)
+        assertEquals(1, store.outbox().size)
+    }
+
     @Test(expected = IllegalStateException::class)
     fun nothingCanJumpFromMonitoringStraightToAnAlert() {
         val (_, c) = started()
