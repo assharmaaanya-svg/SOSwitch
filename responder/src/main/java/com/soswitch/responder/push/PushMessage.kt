@@ -10,9 +10,12 @@ sealed class PushMessage {
     // server dispatch time, kept as metadata and never subtracted from a phone clock
     abstract val sentAtMs: Long
 
+    // messageId is the same on every resend of one alert within one round, and null from a
+    // backend that predates it
     data class IncidentAlert(
         override val householdId: String, val incidentId: String, val reason: String,
         override val title: String, override val body: String, override val sentAtMs: Long,
+        val messageId: String? = null,
     ) : PushMessage()
 
     data class IncidentUpdate(
@@ -52,9 +55,11 @@ sealed class PushMessage {
             val sent = data["sentAtMs"]?.toLongOrNull()?.takeIf { it >= 0 } ?: return Unreadable("bad sentAtMs")
             val iid = data["iid"]
             if (iid != null && !ID.matches(iid)) return Unreadable("bad iid")
+            val mid = data["mid"]
+            if (mid != null && !ID.matches(mid)) return Unreadable("bad mid")
             return when (kind) {
                 "incident_alert" -> IncidentAlert(hid, iid ?: return Unreadable("alert without iid"),
-                    data["reason"] ?: "opened", title, body, sent)
+                    data["reason"] ?: "opened", title, body, sent, mid)
                 "incident_update" -> IncidentUpdate(hid, iid ?: return Unreadable("update without iid"), title, body, sent)
                 "help_status", "circle_changed", "coverage" -> Info(kind, hid, iid, title, body, sent)
                 "e3_trial" -> DeliveryTest(hid, data["trialId"]?.takeIf { ID.matches(it) } ?: return Unreadable("bad trialId"),

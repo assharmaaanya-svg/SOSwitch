@@ -28,3 +28,4 @@ Records here are numbered from 0001 and are additional to those.
 | [0011](0011-device-session-findings.md) | Device session: system kills the foreground service at 5.1 min; schema v4; stale-arm hardening | Recorded; arming decision pending |
 | [0012](0012-backend-foundation.md) | Backend foundation: server-only writes, signed device requests, six delivery events, E3 harness | Implemented; deployment decisions pending |
 | [0013](0013-remove-medical-notes.md) | Medical notes removed from the prototype; backend data inventory | Implemented |
+| [0014](0014-notification-retry-and-duplicates.md) | Message ids, pending send intents and phone deduplication; two duplicate-send weaknesses fixed | Implemented |

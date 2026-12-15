@@ -31,6 +31,13 @@ class PushMessageTest {
         for (b in bad) assertTrue("$b", PushMessage.parse(b) is PushMessage.Unreadable)
     }
 
+    @Test fun messageIdIsCarriedWhenPresentAndCheckedWhenMalformed() {
+        val m = PushMessage.parse(alert(mapOf("mid" to "m_0123abcd"))) as PushMessage.IncidentAlert
+        assertEquals("m_0123abcd", m.messageId)
+        assertEquals(null, (PushMessage.parse(alert()) as PushMessage.IncidentAlert).messageId)
+        assertTrue(PushMessage.parse(alert(mapOf("mid" to "m 1"))) is PushMessage.Unreadable)
+    }
+
     @Test fun otherKindsParse() {
         assertTrue(PushMessage.parse(alert(mapOf("kind" to "incident_update"))) is PushMessage.IncidentUpdate)
         assertTrue(PushMessage.parse(alert(mapOf("kind" to "coverage")) - "iid") is PushMessage.Info)

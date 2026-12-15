@@ -18,6 +18,7 @@ class ResponderMessagingService : FirebaseMessagingService() {
         val receivedElapsed = SystemClock.elapsedRealtime()
         val receivedWall = System.currentTimeMillis()
         val m = PushMessage.parse(message.data)
+        if (m is PushMessage.IncidentAlert && m.messageId != null && !firstTime(m.messageId)) return
 
         if (m is PushMessage.IncidentAlert) {
             ReceiptWorker.enqueueIncident(this, m.householdId, m.incidentId, "delivered", receivedWall)
@@ -38,10 +39,24 @@ class ResponderMessagingService : FirebaseMessagingService() {
         }
     }
 
+    // copies of an alert are dropped before any receipt or notification, since the first copy
+    // already produced both. the lock matters because fcm may call this from several threads
+    private fun firstTime(mid: String): Boolean = synchronized(LOCK) {
+        val state = ResponderState(this)
+        val seen = SeenMessages(initial = state.seenMessageIds)
+        val first = seen.firstTime(mid)
+        if (first) state.seenMessageIds = seen.snapshot()
+        first
+    }
+
     override fun onNewToken(token: String) {
         val state = ResponderState(this)
         state.token = token
         for (hid in state.households) ReceiptWorker.enqueueToken(this, hid, token)
+    }
+
+    private companion object {
+        val LOCK = Any()
     }
 
     private fun appState(): String {

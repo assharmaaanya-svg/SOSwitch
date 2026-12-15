@@ -50,19 +50,37 @@ export interface PushOutcome {
 // fcm took it for at least one token. a member with no token is recorded as unreachable
 // rather than skipped. a transport that throws is recorded and the error rethrown so the
 // platform retries, because for an emergency a duplicate push does less harm than none
+//
+// for incident alerts the intent to send is written before sending. fcm has no idempotency
+// key, so if the function dies after fcm accepted but before the result is written, nothing
+// can tell whether the phone got it. the retry then finds the pending message id, sends the
+// same id again so the phone can drop the copy, and counts it in ambiguousResends instead of
+// hiding it. a transport error leaves the id pending for the same reason, since the request
+// may have reached fcm before the error
 export async function pushToMembers(
   deps: Deps, hid: string, uids: string[], kind: PushKind,
   fields: { title: string; body: string; iid?: string; extra?: Record<string, string> },
-  record?: { iid: string; tierOf: (uid: string) => number | null },
+  record?: { iid: string; tierOf: (uid: string) => number | null; messageIdOf: (uid: string) => string },
 ): Promise<PushOutcome[]> {
   const out: PushOutcome[] = [];
   let outage: unknown = null;
   for (const uid of uids) {
     const tokens = await tokensOf(deps, hid, uid);
     const dispatchedAtMs = deps.clock.nowMs();
+    const mid = record?.messageIdOf(uid);
+    let ambiguous = false;
+    if (record && mid && tokens.length > 0) {
+      const ref = paths.delivery(deps.db, hid, record.iid, uid);
+      ambiguous = await deps.db.runTransaction(async (tx) => {
+        const d = (await tx.get(ref)).data();
+        tx.set(ref, { pendingMessageId: mid, pendingSince: Timestamp.fromMillis(dispatchedAtMs) }, { merge: true });
+        return d?.pendingMessageId === mid;
+      });
+    }
     const data: Record<string, string> = {
       schema: "push/1", kind, hid, title: fields.title, body: fields.body,
-      sentAtMs: String(dispatchedAtMs), ...(fields.iid ? { iid: fields.iid } : {}), ...(fields.extra ?? {}),
+      sentAtMs: String(dispatchedAtMs), ...(fields.iid ? { iid: fields.iid } : {}),
+      ...(mid ? { mid } : {}), ...(fields.extra ?? {}),
     };
     let results: TokenResult[] = [];
     let transportFailed = false;
@@ -96,6 +114,10 @@ export async function pushToMembers(
           lastDispatchedAt: now,
           dispatchCount: (d.dispatchCount ?? 0) + 1,
           lastKind: kind,
+          lastMessageId: mid ?? null,
+          pendingMessageId: transportFailed ? (mid ?? null) : null,
+          pendingSince: transportFailed ? (d.pendingSince ?? now) : null,
+          ambiguousResends: (d.ambiguousResends ?? 0) + (ambiguous ? 1 : 0),
           tokensAtDispatch: tokens.length,
           unreachable: tokens.length === 0,
           fcmAcceptedAt: d.fcmAcceptedAt ?? (accepted > 0 ? now : null),

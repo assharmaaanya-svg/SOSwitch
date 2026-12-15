@@ -59,7 +59,9 @@ export class FcmTransport implements NotificationTransport {
 export class RecordingTransport implements NotificationTransport {
   readonly name = "recording";
   readonly sent: OutboundPush[] = [];
-  readonly outcomes = new Map<string, "reject" | "dead" | "throw">();
+  // accept-then-throw means fcm took the message but the answer never came back, which is
+  // what a timeout after a successful send looks like from the backend
+  readonly outcomes = new Map<string, "reject" | "dead" | "throw" | "accept-then-throw">();
   private seq = 0;
 
   async send(push: OutboundPush): Promise<TokenResult[]> {
@@ -67,6 +69,9 @@ export class RecordingTransport implements NotificationTransport {
       throw new Error("simulated transport outage");
     }
     this.sent.push(JSON.parse(JSON.stringify(push)));
+    if (push.tokens.some((t) => this.outcomes.get(t) === "accept-then-throw")) {
+      throw new Error("simulated lost response after fcm accepted");
+    }
     return push.tokens.map((token) => {
       const o = this.outcomes.get(token);
       if (o === "reject") return { token, accepted: false, errorCode: "messaging/internal-error" };

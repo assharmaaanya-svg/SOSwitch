@@ -9,7 +9,7 @@ import { paths } from "../paths";
 import { conflict, denied, invalid, notFound, tooMany } from "../errors";
 import { listMembers, Membership, protectedPerson, requireCaller, requireMember } from "../authz";
 import { id, incidentReport, int, obj, oneOf } from "../validate";
-import { incidentId } from "../ids";
+import { alertMessageId, incidentId } from "../ids";
 import { householdText, label, pushToMembers } from "../notify";
 import { verifiedDevice } from "./devices";
 import { msOf, nowTs } from "../util";
@@ -192,16 +192,22 @@ export async function fanOutIfNeeded(deps: Deps, hid: string, iid: string): Prom
       deliveries.get(m.uid)?.response !== "cannot");
     const reason: string = inc.fanOutReason;
     const fresh = reason === "opened" || reason === "tier_raised";
-    // only an attempt that reached fcm counts as alerted, so a retry after a transport outage
-    // reaches exactly the members who were missed. the outage test found that counting any
-    // delivery record skipped them for good
-    const alreadySent = (uid: string) => {
+    // only a completed attempt counts as alerted, so a retry after a transport outage or a
+    // crash reaches exactly the members who were missed. the outage test found that counting
+    // any delivery record skipped them for good, and a pending intent with no result is not
+    // a completed attempt
+    const settled = (d: DocumentData | undefined) =>
+      !!d && !!d.fcmLast && d.fcmLast.transportFailed !== true && !d.pendingMessageId;
+    const midOf = (uid: string) => alertMessageId(hid, iid, seq, uid);
+    // within one round a member already settled for this round's id is never sent it again.
+    // the release test found that a retried release fan-out re-alerted everyone
+    const doneThisRound = (uid: string) => {
       const d = deliveries.get(uid);
-      return !!d && d.fcmLast?.transportFailed !== true;
+      return settled(d) && d!.lastMessageId === midOf(uid);
     };
-    const targets = eligible.filter((m) =>
-      fresh ? !alreadySent(m.uid)
-        : m.uid !== inc.lastReleasedBy && !(reason === "eta_expired" && m.uid === inc.primaryResponder));
+    const targets = eligible.filter((m) => !doneThisRound(m.uid) && (
+      fresh ? !settled(deliveries.get(m.uid))
+        : m.uid !== inc.lastReleasedBy && !(reason === "eta_expired" && m.uid === inc.primaryResponder)));
     const t = await householdText(deps, hid, members);
     const primaryName = members.find((m) => m.uid === inc.primaryResponder)?.displayName ?? null;
     const tierOf = new Map(members.map((m) => [m.uid, m.tier]));
@@ -209,7 +215,7 @@ export async function fanOutIfNeeded(deps: Deps, hid: string, iid: string): Prom
     await pushToMembers(deps, hid, sentTo, "incident_alert",
       { title: label(t, "SOSwitch alert"), body: label(t, alertText(reason, t.personName, primaryName)), iid,
         extra: { reason } },
-      { iid, tierOf: (u) => tierOf.get(u) ?? null });
+      { iid, tierOf: (u) => tierOf.get(u) ?? null, messageIdOf: midOf });
   }
   await deps.db.runTransaction(async (tx) => {
     const cur = (await tx.get(ref)).data()!;
