@@ -239,24 +239,24 @@ the protocol deviations listed.
 
 | Field | 007 | 008 |
 |---|---|---|
-| Date and start time (GST) | | |
-| Stop time (GST) | | |
-| Battery at start / end | | |
-| Battery saver on? | | |
-| Exempt from battery optimisation? | | |
-| Screen confirmed locked? | | |
-| USB confirmed disconnected? | | |
-| Phone location and surface | | |
-| Any interaction during the run | | |
-| Any notification, call or alarm | | |
-| Termination: planned, or reason | | |
-| `exit-info` result | | |
-| Device UTC offset (`adb shell date +%z`) | | |
-| Survival status (A): killed / stopped / other / unknown | | |
-| Survival time, minutes | | |
-| Last screen-off and last unplug, elapsed | | |
-| Session UUID | | |
-| SHA-256 verified on retrieval? | | |
-| Other deviations | | |
+| Date and start time (GST) | 22 December 2026, 21:55:31 | 22 December 2026, 23:03:19 |
+| Stop time (GST) | 22:38:23, Stop pressed after reconnection | none, killed by the system at 23:14:02 |
+| Battery at start / end | 80% / 78% (79% after reconnection) | 92% / 91% at the last heartbeat |
+| Battery saver on? | no | no |
+| Exempt from battery optimisation? | no | no |
+| Screen confirmed locked? | yes, from 2.06 min (setup before that) | yes, from 0.74 min (setup before that) |
+| USB confirmed disconnected? | yes, from 0.55 min until 40.34 min | yes, from 0.51 min; reconnected after the kill |
+| Phone location and surface | face up on a still table, away from the laptop | same table and placement |
+| Any interaction during the run | none reported | none reported |
+| Any notification, call or alarm | none seen; the log shows the screen on again for 30.5 s at 1.55 min, during setup | two 10.5 s screen wakes with no interaction reported, at 1.75 and 5.49 min |
+| Termination: planned, or reason | planned Stop at 42.9 min | reason=13 OTHER KILLS BY SYSTEM, subreason 2006, importance 125 |
+| `exit-info` result | no new termination record; the Stop is a session_stop in the transitions log | record at 23:14:02.701, pid 14941, 42.9 s after the last heartbeat |
+| Device UTC offset (`adb shell date +%z`) | +0400 | +0400 |
+| Survival status (A): killed / stopped / other / unknown | stopped (right-censored) | killed |
+| Survival time, minutes | at least 42.86 | 10.72 |
+| Last screen-off and last unplug, elapsed | screen off 2.06 min, unplug 0.55 min | screen off 5.67 min, unplug 0.51 min |
+| Session UUID | 6ce77e41-e76f-4597-a85e-e8429b148f5a | 68f1d897-e723-4295-a6fc-496f614d300e |
+| SHA-256 verified on retrieval? | yes, all files, twice (before and after Stop) | yes, all files |
+| Other deviations | reconnected at 40.3 min instead of 30 min, which does not affect the planned window | battery started 12 points above 007, outside the declared 10 point band, because the phone kept charging between arming and Start |
 
 An empty cell is a missing measurement, not a zero, and must be reported as missing.
