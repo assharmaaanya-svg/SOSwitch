@@ -9,7 +9,7 @@ Usage:  python3 -I tools/analyse_heartbeats.py <directory-of-csvs>
 --exit-info reads a saved `adb shell dumpsys activity exit-info com.soswitch.app` dump
 and reports SERVICE SURVIVAL TIME for each session, as declared in Amendment A of
 docs/experiments/repeat-protocol-007-008.md. --window-minutes reports each session's
-sleep fraction at its last heartbeat inside the first W minutes, so that two arms
+sleep fraction at its first heartbeat at or after W minutes of elapsed time, so that two arms
 that survived for different lengths of time are compared over the same window.
 
 --planned-minutes declares the PLANNED duration, which is protocol metadata and is not
@@ -356,25 +356,59 @@ def describe(path, tz, warnings, planned_minutes=None, exits=None, window_minute
                                 f"(monotonic since-boot fell "
                                 f"{boots[i - 1]} -> {boots[i]})")
 
-    # the window uses nominal heartbeat time because real heartbeats run a few milliseconds
-    # late, so cutting on measured time would drop the shorter arm's own last heartbeat
     if window_minutes is not None and gen >= 2:
-        limit_s = window_minutes * 60.0
-        inside = [r for r in rows if r["elapsed_ms"] is not None
-                  and (r["heartbeat"] - 1) * HB_NOMINAL_S <= limit_s + 1e-9]
-        if inside:
-            w = inside[-1]
-            print(f"    WINDOW {window_minutes:g} min (nominal): heartbeat {w['heartbeat']}, "
-                  f"measured {w['elapsed_ms'] / 60000.0:.3f} min | "
+        w, reached = window_row(rows, window_minutes)
+        if w is not None:
+            over_s = w["elapsed_ms"] / 1000.0 - window_minutes * 60.0
+            print(f"    WINDOW {window_minutes:g} min (elapsed): heartbeat {w['heartbeat']}, "
+                  f"measured {w['elapsed_ms'] / 60000.0:.3f} min "
+                  f"({over_s:+.3f} s from the cut) | "
                   f"sleep {w['sleep_ms']} of {w['elapsed_ms']} ms = "
                   f"{100.0 * w['sleep_ms'] / w['elapsed_ms']:.2f}% asleep")
-            if (w["heartbeat"] - 1) * HB_NOMINAL_S < limit_s:
+            st = window_stats(rows, w)
+            print(f"    WINDOW detail: {st['heartbeats']} heartbeats | max heartbeat delay "
+                  f"{fmt(st['max_delay_ms'])} ms | max sensor gap {fmt(st['max_sensor_gap_ms'])} ms"
+                  f" | exempt in {st['exempt_rows']} of {st['rows_after_first']} rows")
+            if not reached:
                 warnings.append(f"{name}: does not reach the {window_minutes:g}-min comparison "
-                                f"window -- its windowed figure covers only "
-                                f"{(w['heartbeat'] - 1):g} nominal min")
+                                f"window -- its windowed figure is its last heartbeat, at "
+                                f"{w['elapsed_ms'] / 60000.0:.3f} min")
 
     if exits is not None:
         report_survival(name, rows, ts_col, load_transitions(path), exits, warnings)
+
+
+def window_row(rows, window_minutes):
+    # sleep is only measured at a heartbeat, so the window ends at the first heartbeat at or
+    # after the cut on elapsed time. counting heartbeats instead assumed they were on time,
+    # which failed in 007 where heartbeat 11 arrived at 40.8 min. heartbeats are posted with
+    # a delay and so never arrive early, which is why at or after is enough. a session that
+    # ends before the cut returns its last heartbeat and reached is false
+    cut_ms = window_minutes * 60000.0
+    timed = [r for r in rows if r["elapsed_ms"] is not None]
+    for r in timed:
+        if r["elapsed_ms"] >= cut_ms:
+            return r, True
+    return (timed[-1], False) if timed else (None, False)
+
+
+def window_stats(rows, end_row):
+    # the first row describes the instant of start, not an interval, so delays and sensor
+    # gaps are taken from the rows after it. an empty field stays unknown and is not a zero
+    inside = [r for r in rows if r["heartbeat"] <= end_row["heartbeat"]]
+    later = inside[1:]
+
+    def worst(key, scale=1.0):
+        vals = [r.get(key) for r in later if r.get(key) is not None]
+        return max(vals) / scale if vals else None
+
+    return {
+        "heartbeats": len(inside),
+        "max_delay_ms": worst("hb_delay_ms"),
+        "max_sensor_gap_ms": worst("sensor_dt_max_ns", 1e6),
+        "exempt_rows": sum(1 for r in later if r.get("ignoring_battery_optimisations") == 1),
+        "rows_after_first": len(later),
+    }
 
 
 def pct(sorted_values, p):
