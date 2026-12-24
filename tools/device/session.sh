@@ -5,7 +5,7 @@
 # stops the app, and never overwrites an evidence folder that already has files in it
 #
 #   session.sh check [folder]       record the conditions the protocol asks for before an arm
-#   session.sh arm exp007|exp008|exp009|exp010  launch the app armed for that arm, then press Start yourself
+#   session.sh arm exp007 to exp012  launch the app armed for that arm, then press Start yourself
 #   session.sh verify-arm            show the first rows of the newest transitions file
 #   session.sh retrieve <folder>     save exit-info first, then pull and checksum every file
 
@@ -57,7 +57,9 @@ case "${1:-}" in
       exp008) label=exp008-lock_on; lock=true ;;
       exp009) label=exp009-lock_on; lock=true ;;
       exp010) label=exp010-lock_off; lock=false ;;
-      *) echo "arm takes exp007, exp008, exp009 or exp010" >&2; exit 2 ;;
+      exp011) label=exp011-lock_on; lock=true ;;
+      exp012) label=exp012-lock_off; lock=false ;;
+      *) echo "arm takes exp007 to exp012" >&2; exit 2 ;;
     esac
     "$ADB" shell am start -n $PKG/.MainActivity --es session_label "$label" --ez wake_lock_enabled "$lock"
     echo "armed $label (wake lock $lock). press Start in the app, then run: $0 verify-arm"
