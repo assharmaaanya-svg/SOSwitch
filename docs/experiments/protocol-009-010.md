@@ -100,20 +100,20 @@ python3 -I tools/analyse_heartbeats.py <dir> --planned-minutes 30 --window-minut
 
 | Field | 009 | 010 |
 |---|---|---|
-| Date and start time (GST) | | |
-| Stop time (GST) | | |
-| Battery at start / end | | |
-| Exemption recorded on in every row? | | |
-| Battery saver on? | | |
-| Screen locked from (elapsed) | | |
-| USB disconnected from (elapsed) | | |
-| Any interaction during the run | | |
-| Unattended screen wakes | | |
-| Survival status and time | | |
-| `exit-info` result | | |
-| C1 / C2 / C3 / C4 | | |
-| Session UUID | | |
-| SHA-256 verified on retrieval? | | |
-| Other deviations | | |
+| Date and start time (GST) | 23 December 2026, 13:04:55 | 23 December 2026, 14:43:00 |
+| Stop time (GST) | none, killed by the system at 13:15:42 | still running at reconnection, 24 December 18:57 |
+| Battery at start / end | 80% / 81% at the last heartbeat | 79% / 78% at the window row (46% at reconnection) |
+| Exemption recorded on in every row? | yes, 10 of 10 after the first | yes, every row |
+| Battery saver on? | no | no |
+| Screen locked from (elapsed) | 1.75 min, after setup | 0.26 min |
+| USB disconnected from (elapsed) | 1.07 min | 0.16 min |
+| Any interaction during the run | none reported | none recorded in the window; Aanya's account still to be confirmed |
+| Unattended screen wakes | one, 10.4 s at 5.56 min | none in the window; the first at 48.7 min |
+| Survival status and time | killed at 10.78 min, 5.05 min after the last screen-off | unknown, at least 1,694 min |
+| `exit-info` result | record at 13:15:42.063, pid 4466, reason 13, subreason 2006, importance 125 | no record |
+| C1 / C2 / C3 / C4 | fail / pass / pass / pass | pass / fail / fail / fail |
+| Session UUID | 6affc71d-5bef-42ee-90d3-1f67f2249790 | 14ea6ad2-0fe0-49d7-b2da-33aa7318bda4 |
+| SHA-256 verified on retrieval? | yes, 30 files | yes, 32 files |
+| Other deviations | reconnected at 14:42, after the kill; the first exemption attempt did not take and was redone before arming | reconnected the next day because the phone was unavailable; the window is unaffected |
 
 An empty cell is a missing measurement, not a zero.
