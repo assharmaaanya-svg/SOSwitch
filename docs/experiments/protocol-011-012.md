@@ -88,21 +88,21 @@ reconnected at 30 minutes or later; 012 should be reconnected close to 30 minute
 
 | Field | 011 | 012 |
 |---|---|---|
-| Date and start time (GST) | | |
-| Stop time (GST) | | |
-| Battery at start / end | | |
-| Exemption recorded on in every row? | | |
-| Battery usage switches before (screenshot) | | |
-| Battery usage switches after (screenshot) | | |
-| Screen locked from (elapsed) | | |
-| USB disconnected from (elapsed) | | |
-| Any interaction during the run | | |
-| Unattended screen wakes | | |
-| Survival status and time | | |
-| Kill after last screen-off | | |
-| C1 / C2 / C3 / C4 | | |
-| Session UUID | | |
-| SHA-256 verified on retrieval? | | |
-| Other deviations | | |
+| Date and start time (GST) | 25 December 2026, 10:47:25 | 25 December 2026, 11:39:25 |
+| Stop time (GST) | 11:27:33, Stop pressed after reconnection | still running at reconnection, 12:36 |
+| Battery at start / end | 91% / 90% | 100% / 100% |
+| Exemption recorded on in every row? | yes, 30 of 30 in the window | yes, every row |
+| Battery usage switches before (screenshot) | foreground on, background off, auto launch off | as after 011 |
+| Battery usage switches after (screenshot) | foreground on, background on, auto launch off | not re-captured yet |
+| Screen locked from (elapsed) | 0.26 min | 0.42 min |
+| USB disconnected from (elapsed) | 0.24 min | 0.39 min |
+| Any interaction during the run | none, confirmed by Aanya | none in the log; Aanya's account to be recorded |
+| Unattended screen wakes | 10.5 s at 9.5 and 13.9 min | 10.5 s at 24.9 and 32.4 min |
+| Survival status and time | stopped, at least 40.1 min | unknown, at least 56.3 min |
+| Kill after last screen-off | none; still running 26 min after the last screen-off in the window | not applicable |
+| C1 / C2 / C3 / C4 | pass / pass / pass / pass | pass / fail / fail / fail |
+| Session UUID | 440cb49b-7d4a-4b01-82bc-e76a4f67e847 | 3c9d8482-74e7-4f42-8e16-d3cde6d78704 |
+| SHA-256 verified on retrieval? | yes, 34 files, twice | yes, 36 files |
+| Other deviations | reconnected 8 min late; armed twice because the first arming reached a background task | reconnected 26 min late; battery read 100% after 91% eleven minutes earlier; armed once |
 
 An empty cell is a missing measurement, not a zero.
