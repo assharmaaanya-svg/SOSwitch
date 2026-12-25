@@ -96,7 +96,7 @@ reconnected at 30 minutes or later; 012 should be reconnected close to 30 minute
 | Battery usage switches after (screenshot) | foreground on, background on, auto launch off | not re-captured yet |
 | Screen locked from (elapsed) | 0.26 min | 0.42 min |
 | USB disconnected from (elapsed) | 0.24 min | 0.39 min |
-| Any interaction during the run | none, confirmed by Aanya | none in the log; Aanya's account to be recorded |
+| Any interaction during the run | none, confirmed by Aanya | none, confirmed by Aanya |
 | Unattended screen wakes | 10.5 s at 9.5 and 13.9 min | 10.5 s at 24.9 and 32.4 min |
 | Survival status and time | stopped, at least 40.1 min | unknown, at least 56.3 min |
 | Kill after last screen-off | none; still running 26 min after the last screen-off in the window | not applicable |

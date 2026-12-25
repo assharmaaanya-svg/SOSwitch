@@ -40,8 +40,8 @@ which is why the screenshots and screen text are the record of it.
 | C4 worst sensor gap | 1,000 ms or less | **pass**: 30.1 ms | fail: 33,737 ms |
 | Verdict | | **passes** | fails on C2, C3 and C4 |
 
-Both arms are valid. Nobody touched the phone during 011 (Aanya's account and the log
-agree); for 012 the log shows no interaction and Aanya's account is still to be recorded.
+Both arms are valid. Nobody touched the phone during either arm; Aanya's account and the
+log agree for both.
 The screen-on rows in both come from the familiar unattended wakes of about 10.5 seconds,
 at 9.5 and 13.9 minutes in 011 and at 24.9 and 32.4 minutes in 012, which the protocol
 records without invalidating the arm.
