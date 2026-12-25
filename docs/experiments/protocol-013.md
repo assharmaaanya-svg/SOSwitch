@@ -48,17 +48,17 @@ survives half an hour.
 
 | Field | 013 |
 |---|---|
-| Date and start time (GST) | |
-| Stop time (GST) | |
-| Battery at start / end | |
-| Battery usage switches before arming (screenshot) | |
-| Exemption recorded on in every row? | |
-| Screen locked from (elapsed) | |
-| USB disconnected from (elapsed) | |
-| Any interaction during the run | |
-| Unattended screen wakes | |
-| Survival status and time | |
-| C1 / C2 / C3 / C4 | |
-| Session UUID | |
-| SHA-256 verified on retrieval? | |
-| Other deviations | |
+| Date and start time (GST) | 25 December 2026, 12:42:55 |
+| Stop time (GST) | 13:35:33, Stop pressed by Aanya at 52.6 min elapsed; reconnected at 47.8 min |
+| Battery at start / end | 100% / 99% at 40 min (whole points only, below the gauge's resolution over this length) |
+| Battery usage switches before arming (screenshot) | foreground on, background on, auto launch off (`battery-usage-before-013.png`), unchanged from 011 |
+| Exemption recorded on in every row? | yes, 30 of 30 window rows |
+| Screen locked from (elapsed) | 34.3 s |
+| USB disconnected from (elapsed) | 31.3 s |
+| Any interaction during the run | none in the log; Aanya's account still to be recorded |
+| Unattended screen wakes | two of 10.5 s, at 9.7 and 10.6 min, the same kind as every earlier session |
+| Survival status and time | not killed; at least 52.6 min, stopped by Aanya |
+| C1 / C2 / C3 / C4 | pass (not killed) / pass (58 ms) / pass (0.00% at 30.007 min) / pass (40.1 ms) |
+| Session UUID | `5d6796ed-c5a5-45ca-883e-93ab4ea5f107` |
+| SHA-256 verified on retrieval? | yes, 38 of 38 files on both retrievals |
+| Other deviations | heartbeat 41 at 40.0 min is the only row without the lock held: the 40 minute experimental timeout expired, outside the window, as decision 0019 predicts |
