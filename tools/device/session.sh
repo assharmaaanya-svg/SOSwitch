@@ -61,7 +61,8 @@ case "${1:-}" in
       exp012) label=exp012-lock_off; lock=false ;;
       exp013) label=exp013-lock_on; lock=true ;;
       l1) label=L1-lease_on; lock=true ;;
-      *) echo "arm takes exp007 to exp013 or l1" >&2; exit 2 ;;
+      l1smoke) label=L1smoke-lease_on; lock=true ;;
+      *) echo "arm takes exp007 to exp013, l1 or l1smoke" >&2; exit 2 ;;
     esac
     "$ADB" shell am start -n $PKG/.MainActivity --es session_label "$label" --ez wake_lock_enabled "$lock"
     echo "armed $label (wake lock $lock). press Start in the app, then run: $0 verify-arm"

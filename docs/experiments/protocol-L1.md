@@ -60,7 +60,7 @@ by a few points, which is still coarse and is a figure to report, not a criterio
 | Date and start time (GST) | |
 | Stop time (GST) | |
 | Battery at start / end | |
-| Smoke test result | |
+| Smoke test result | **partial, paused 25 December 2026.** Session `27714758`, label `L1smoke-lease_on`, build `10d57ad`, started 14:41:26 GST on USB. Read over adb at 14:44:43: heartbeats 1 to 4 on time (worst delay 22 ms), `lock_requested` 1 and `lock_held` 1 in every row, no `lock_renew_failed` or `lock_lapsed_before_renewal` transition, status `SENSING_DETECTION_NOT_CONNECTED` from 1.0 s and the notification showing its text. **Not yet checked: a clean stop.** The phone was taken away before Stop was pressed, so the session is presumably still running and holding the renewed lease. On return, retrieve its files first, then press Stop and check `session_stop`, `lock_released` and exit-info for a crash. `lock_acquired_at_ms` stays at the first acquisition across renewals, which is how the column is defined in this build. L1 has not started. |
 | Exemption recorded on in every row? | |
 | Screen locked from (elapsed) | |
 | USB disconnected from (elapsed) | |
