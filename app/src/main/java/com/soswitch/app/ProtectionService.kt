@@ -31,6 +31,11 @@ import com.soswitch.app.instrumentation.MonitoringStatusRule
 import com.soswitch.app.instrumentation.RenewalOutcome
 import com.soswitch.app.instrumentation.WakeLockLease
 import com.soswitch.app.instrumentation.SampleIntervalAccumulator
+import com.soswitch.app.instrumentation.x1.X1Encoder
+import com.soswitch.app.instrumentation.x1.X1Header
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.OutputStream
 import java.io.File
 import java.time.Instant
 import java.util.UUID
@@ -57,6 +62,12 @@ class ProtectionService : Service(), SensorEventListener {
     private var lease: WakeLockLease? = null
     private var lastSampleAtMs: Long? = null
     private var status = MonitoringStatus.STOPPED
+
+    // x1 raw recording, null unless the developer extra asked for it. the encoder lives on
+    // the main looper with the sensor callback and the stream only on the writer thread
+    private var x1: X1Encoder? = null
+    private var x1CapLogged = false
+    private var x1Output: OutputStream? = null
     private var heartbeatCount = 0
     private var motionSamples = 0L
     private var running = false
@@ -211,6 +222,10 @@ class ProtectionService : Service(), SensorEventListener {
             previousSampleCount = motionSamples
 
             Log.d("SOSwitch", "Accelerometer registered: $registered")
+
+            if (intent?.getBooleanExtra(EXTRA_X1_RECORD, false) == true) {
+                startX1(accelerometer, intent.getStringExtra(EXTRA_X1_CONDITIONS))
+            }
 
             logTransition("session_start", sessionLabel)
             logTransition("lock_requested", HeartbeatSchema.flag(wakeLockRequested))
@@ -506,6 +521,106 @@ class ProtectionService : Service(), SensorEventListener {
         motionSamples++
         lastSampleAtMs = SystemClock.elapsedRealtime()
         sampleIntervals.record(event.timestamp)
+
+        x1?.let {
+            val accepted = it.add(
+                event.timestamp,
+                SystemClock.elapsedRealtimeNanos(),
+                event.values[0],
+                event.values[1],
+                event.values[2]
+            )
+            if (!accepted && !x1CapLogged) {
+                x1CapLogged = true
+                logTransition("x1_capped", it.recordsWritten.toString())
+            }
+        }
+    }
+
+    // x1 is diagnostic only. it never feeds detection, is off unless the developer extra turns
+    // it on, and writes to no_backup so decision 0005 keeps it out of cloud backup and device
+    // transfer. the cap is half the free space or X1_MAX_BYTES, whichever is smaller, so a long
+    // recording cannot fill the phone
+    private fun startX1(sensor: Sensor?, conditions: String?) {
+        if (sensor == null) {
+            logTransition("x1_not_started", "no_accelerometer")
+            return
+        }
+        val dir = noBackupFilesDir
+        val maxBytes = minOf(X1_MAX_BYTES, dir.usableSpace / 2)
+        val blockRecords = X1Encoder.DEFAULT_BLOCK_RECORDS
+        val header = X1Header(
+            sessionId = sessionId,
+            sessionLabel = sessionLabel,
+            appVersion = appVersion,
+            deviceManufacturer = Build.MANUFACTURER,
+            deviceModel = Build.MODEL,
+            androidSdk = Build.VERSION.SDK_INT,
+            sensorName = sensor.name,
+            sensorVendor = sensor.vendor,
+            sensorMaxRangeMs2 = sensor.maximumRange,
+            sensorResolutionMs2 = sensor.resolution,
+            sensorMinDelayUs = sensor.minDelay,
+            sensorMaxDelayUs = sensor.maxDelay,
+            sensorFifoMaxEventCount = sensor.fifoMaxEventCount,
+            requestedDelayMode = requestedDelayMode,
+            requestedDelayUs = requestedDelayMode?.let { HeartbeatSchema.requestedDelayMicroseconds(it) },
+            conditions = conditions,
+            startedElapsedNs = SystemClock.elapsedRealtimeNanos(),
+            startedWallUtc = Instant.now().toString(),
+            blockRecords = blockRecords,
+            maxBytes = maxBytes
+        )
+        val encoder = try {
+            X1Encoder(header.toJson(), blockRecords, maxBytes) { bytes -> writeX1(bytes) }
+        } catch (e: IllegalArgumentException) {
+            logTransition("x1_not_started", "low_space")
+            return
+        }
+        val file = File(dir, "x1-$sessionId.bin")
+        logWriter.execute {
+            try {
+                x1Output = FileOutputStream(file)
+            } catch (e: IOException) {
+                Log.w("SOSwitch", "x1 file could not be opened", e)
+                handler.post { logTransition("x1_write_failed", "open") }
+            }
+        }
+        encoder.begin()
+        x1 = encoder
+        logTransition("x1_started", file.name)
+    }
+
+    private fun writeX1(bytes: ByteArray) {
+        if (logWriter.isShutdown) return
+        logWriter.execute {
+            val out = x1Output ?: return@execute
+            try {
+                out.write(bytes)
+            } catch (e: IOException) {
+                // a failed write leaves a gap the reader reports as truncation or corruption, so
+                // the stream is dropped instead of writing later blocks after the hole
+                Log.w("SOSwitch", "x1 write failed", e)
+                x1Output = null
+                try { out.close() } catch (_: IOException) {}
+                handler.post { logTransition("x1_write_failed", "write") }
+            }
+        }
+    }
+
+    private fun finishX1() {
+        val encoder = x1 ?: return
+        encoder.finish()
+        logTransition("x1_finished", "${encoder.recordsWritten},${encoder.recordsRefused}")
+        x1 = null
+        logWriter.execute {
+            try {
+                x1Output?.close()
+            } catch (e: IOException) {
+                Log.w("SOSwitch", "x1 close failed", e)
+            }
+            x1Output = null
+        }
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
@@ -531,6 +646,7 @@ class ProtectionService : Service(), SensorEventListener {
 
         sensorManager.unregisterListener(this)
         sampleIntervals.invalidateContinuity()
+        finishX1()
 
         try {
             unregisterReceiver(transitionReceiver)
@@ -559,6 +675,13 @@ class ProtectionService : Service(), SensorEventListener {
 
         // false runs the control arm, and true is the default
         const val EXTRA_WAKE_LOCK_ENABLED = "wake_lock_enabled"
+
+        // x1 raw recording, false unless given. conditions is free text kept in the file header
+        const val EXTRA_X1_RECORD = "x1_record"
+        const val EXTRA_X1_CONDITIONS = "x1_conditions"
+
+        // about 2.5 days at the 67 Hz measured in 011 and 013
+        private const val X1_MAX_BYTES = 400L * 1024 * 1024
 
         private const val HEARTBEAT_INTERVAL_MS = 60_000L
 

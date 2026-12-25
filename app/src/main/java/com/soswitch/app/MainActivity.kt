@@ -92,6 +92,8 @@ class MainActivity : ComponentActivity() {
     //   adb shell am start -n com.soswitch.app/.MainActivity \
     //       --es session_label exp007-lock_off --ez wake_lock_enabled false
     //
+    // x1 adds --ez x1_record true and optionally --es x1_conditions "phone on table"
+    //
     // without extras the session is unlabelled and requests the wake lock, which matches
     // every experiment from 004 onward
     private fun launchProtectionService() {
@@ -102,7 +104,14 @@ class MainActivity : ComponentActivity() {
                     intent.getBooleanExtra(ProtectionService.EXTRA_WAKE_LOCK_ENABLED, true)
                 } else {
                     null
-                }
+                },
+            rawX1Record =
+                if (intent?.hasExtra(ProtectionService.EXTRA_X1_RECORD) == true) {
+                    intent.getBooleanExtra(ProtectionService.EXTRA_X1_RECORD, false)
+                } else {
+                    null
+                },
+            rawX1Conditions = intent?.getStringExtra(ProtectionService.EXTRA_X1_CONDITIONS)
         )
 
         startForegroundService(
@@ -112,6 +121,8 @@ class MainActivity : ComponentActivity() {
                     ProtectionService.EXTRA_WAKE_LOCK_ENABLED,
                     config.wakeLockEnabled
                 )
+                putExtra(ProtectionService.EXTRA_X1_RECORD, config.x1Record)
+                putExtra(ProtectionService.EXTRA_X1_CONDITIONS, config.x1Conditions)
             }
         )
 
@@ -120,11 +131,13 @@ class MainActivity : ComponentActivity() {
         // quietly repeating the previous arm
         intent?.removeExtra(ProtectionService.EXTRA_SESSION_LABEL)
         intent?.removeExtra(ProtectionService.EXTRA_WAKE_LOCK_ENABLED)
+        intent?.removeExtra(ProtectionService.EXTRA_X1_RECORD)
+        intent?.removeExtra(ProtectionService.EXTRA_X1_CONDITIONS)
 
         Log.d(
             "SOSwitch",
             "Launching session label=${config.label} " +
-                    "wakeLockEnabled=${config.wakeLockEnabled}"
+                    "wakeLockEnabled=${config.wakeLockEnabled} x1Record=${config.x1Record}"
         )
     }
 

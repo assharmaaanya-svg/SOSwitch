@@ -2,7 +2,8 @@
 
 Prepared on 25 December 2026. X1 is Claude Chat's proposal to measure the real timestamp and
 sampling behaviour of the phone's accelerometer. This file covers the engineering side only;
-nothing has been recorded and the recorder is not yet built.
+nothing has been recorded yet. The recorder was built on 25 December 2026 and is described
+in the last section.
 
 ## What would be recorded
 
@@ -47,3 +48,35 @@ backup and device transfer by decision 0005), and pulled over USB to
 3. Agree the 24 hour protocol, including storage, battery conditions and who carries the
    phone, before running it. Not before the L1 lease run, and never while another session is
    active, because installing a new APK ends any running session.
+
+## As built, 25 December 2026
+
+The recorder is in `app/src/main/java/com/soswitch/app/instrumentation/x1/` and the offline
+reader and analyser in `tools/analyse_x1.py`. The format is the one proposed above, with the
+blocks chained by SHA-256 from the file header to a footer that records why recording ended
+and how many events were refused after the size cap. A file without its footer is reported
+as truncated, and one with a changed, missing or reordered block as corrupt, keeping only
+the blocks that verified.
+
+The Python reader was written from the format description rather than from the Kotlin, and
+both writers produce the committed synthetic file `app/src/test/resources/x1/golden.bin`
+byte for byte, which `X1EncoderTest` and `tools/test_analyse_x1.py` both check. The
+analyser reports the sample interval distribution, duplicates, out of order events, gaps
+over 100, 250 and 1000 ms with the share of the span they leave uncovered, the arrival
+delay, batched deliveries, the magnitude range and samples at 98% of the sensor's maximum
+range. It flags the arrival delay as suspect when it is negative or over 10 s, because
+Android does not promise that sensor timestamps share the elapsed realtime base.
+
+It is started only by the developer extras and never by default:
+
+```bash
+adb shell am start -n com.soswitch.app/.MainActivity --es session_label x1-pilot \
+    --ez wake_lock_enabled true --ez x1_record true --es x1_conditions "phone face up on table"
+python3 -I tools/analyse_x1.py analyse x1-<session>.bin
+```
+
+The cap is the smaller of 400 MB and half the free space at the start. Encoding runs on the
+main looper with the sensor callback, and writing on the logger's single thread. A killed
+process loses at most the block being filled, about 15 s at 67 Hz, plus anything still queued
+for the writer. The overhead on the phone has not been measured; the pilot is where that
+happens, and nothing has run on the Realme yet.

@@ -299,4 +299,16 @@ class ExperimentConfigTest {
             .of("exp 007, lock off\n", false)
         assertEquals("exp007lockoff", config.label)
     }
+
+    @Test
+    fun rawRecordingIsOffUnlessExplicitlyRequested() {
+        val plain = com.soswitch.app.instrumentation.ExperimentConfig.of("x", true)
+        assertEquals(false, plain.x1Record)
+        val absent = com.soswitch.app.instrumentation.ExperimentConfig.of("x", true, null, null)
+        assertEquals(false, absent.x1Record)
+        val on = com.soswitch.app.instrumentation.ExperimentConfig
+            .of("x1-pilot", true, true, "c".repeat(900))
+        assertTrue(on.x1Record)
+        assertEquals(500, on.x1Conditions!!.length)
+    }
 }
