@@ -55,7 +55,7 @@ survives half an hour.
 | Exemption recorded on in every row? | yes, 30 of 30 window rows |
 | Screen locked from (elapsed) | 34.3 s |
 | USB disconnected from (elapsed) | 31.3 s |
-| Any interaction during the run | none in the log; Aanya's account still to be recorded |
+| Any interaction during the run | none, confirmed by Aanya |
 | Unattended screen wakes | two of 10.5 s, at 9.7 and 10.6 min, the same kind as every earlier session |
 | Survival status and time | not killed; at least 52.6 min, stopped by Aanya |
 | C1 / C2 / C3 / C4 | pass (not killed) / pass (58 ms) / pass (0.00% at 30.007 min) / pass (40.1 ms) |
