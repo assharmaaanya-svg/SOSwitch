@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as inc from "../../src/services/incidents";
+import * as dev from "../../src/services/devices";
 import { unverifiedPayload, verifyDeviceSignature } from "../../src/signed";
-import { incidentReport } from "../../src/validate";
+import { heartbeatReport, incidentReport } from "../../src/validate";
 import { incidentId } from "../../src/ids";
 import { paths } from "../../src/paths";
 import { household, makeDeps, signed } from "./helpers";
@@ -55,4 +56,25 @@ test("android contract: an android shaped report runs from ingestion through cla
   doc = (await paths.incident(d.db, h.hid, first.incidentId).get()).data()!;
   assert.equal(doc.state, "resolved");
   assert.ok(doc.timelineSeq > seenAtClaim, "the phone can order updates by timelineSeq");
+});
+
+// the heartbeat fixture comes from HeartbeatBuilder and a SHA256withECDSA signer in
+// app/src/test/.../HeartbeatReporterTest.kt, which fails if the builder stops producing it
+const heartbeatFixture = JSON.parse(readFileSync(join(__dirname, "..", "..", "..", "test", "fixtures", "android-heartbeat.json"), "utf8"));
+
+test("android contract: a kotlin heartbeat verifies in node and passes the backend's validation", () => {
+  const { bytes, json } = unverifiedPayload({ payload: heartbeatFixture.payload, sig: heartbeatFixture.sig });
+  verifyDeviceSignature(bytes, heartbeatFixture.sig, heartbeatFixture.publicKey);
+  const h = heartbeatReport(json);
+  assert.equal(h.seq, 7);
+  assert.deepEqual(h.status, { mic: false, imu: true, net: true });
+});
+
+test("android contract: an android shaped heartbeat is accepted once and a repeat seq is ignored", async () => {
+  const d = makeDeps();
+  const h = await household(d, [1, 0, 0]);
+  const body = JSON.parse(Buffer.from(heartbeatFixture.payload, "base64").toString("utf8")
+    .replace("hh_fixture", h.hid).replace("dev_fixture", h.device.did));
+  assert.deepEqual(await dev.heartbeat(d, { uid: h.person }, signed(body, h.device.privateKey)), { accepted: true });
+  assert.deepEqual(await dev.heartbeat(d, { uid: h.person }, signed(body, h.device.privateKey)), { accepted: false });
 });

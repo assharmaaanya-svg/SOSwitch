@@ -7,6 +7,9 @@ interface IncidentStore {
     fun load(): StoredEmergency
     fun commit(state: PersistedEmergency, enqueue: OutboxEntry? = null)
     fun nextLocalSeq(): Long
+
+    // a separate counter from localSeq so heartbeats never use up incident numbers
+    fun nextHeartbeatSeq(): Long
     fun outbox(): List<OutboxEntry>
     fun updateOutbox(entry: OutboxEntry)
 }
@@ -31,6 +34,10 @@ class InMemoryIncidentStore : IncidentStore {
     }
 
     override fun nextLocalSeq(): Long = ++seq
+
+    private var heartbeatSeq = 0L
+
+    override fun nextHeartbeatSeq(): Long = ++heartbeatSeq
 
     override fun outbox() = entries.values.sortedWith(compareBy({ it.localSeq }, { it.kind.ordinal }))
 

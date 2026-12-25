@@ -128,6 +128,12 @@ class RoomIncidentStore(private val db: IncidentDatabase) : IncidentStore {
         next
     }
 
+    override fun nextHeartbeatSeq(): Long = db.runInTransaction<Long> {
+        val next = (dao.counter(HEARTBEAT_SEQ) ?: 0L) + 1
+        dao.putCounter(CounterRow(HEARTBEAT_SEQ, next))
+        next
+    }
+
     override fun outbox(): List<OutboxEntry> = dao.outbox().map {
         OutboxEntry(
             localSeq = it.localSeq, kind = OutboxKind.valueOf(it.kind), trigger = Trigger.valueOf(it.trigger),
@@ -149,5 +155,6 @@ class RoomIncidentStore(private val db: IncidentDatabase) : IncidentStore {
 
     private companion object {
         const val SEQ = "localSeq"
+        const val HEARTBEAT_SEQ = "heartbeatSeq"
     }
 }
