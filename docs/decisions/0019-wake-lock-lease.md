@@ -109,3 +109,72 @@ The existing 232 app tests must still pass.
 
 A lease that fails to hold the phone awake in L1 or L2, a battery cost above the target, or
 evidence that ColorOS treats a renewed lock differently from a single long one.
+
+## Addendum A, 25 December 2026: approval and revisions
+
+**Approved by Aanya** on 25 December 2026, conditional on Experiment 013 passing, which it
+did the same day (`docs/experiments/013-results.md`). Her safeguards, and what each changed:
+
+1. **Renewal semantics checked against the official documentation.** The `PowerManager.WakeLock`
+   reference and the Android wake lock guides state that `acquire(long)` takes milliseconds
+   and releases the lock when the timeout expires, and that one `release()` undoes every
+   earlier `acquire()` of a lock that is not reference counted. They do **not** say what a
+   second timed `acquire()` does to a timeout already pending on the same lock, what
+   `release()` does on a lock that is not held, or what `isHeld()` returns after a timeout.
+   Section 3 relied on the first of these, so it is revised: the lease **never re-acquires a
+   lock that is still held**. It uses two lock objects and hands over between them on each
+   heartbeat, acquiring the next with a fresh timeout before releasing the current one. Each
+   object is only ever acquired when it is not held and only ever released when `isHeld()`
+   says it is, and any exception from `release()` is caught and logged.
+2. **No accumulation.** At most two locks are held, and only between the two calls of one
+   handover; straight after a renewal exactly one is held. Tests check this after every step.
+3. **Tests** cover acquisition, renewal, expiry, a lapse between renewals, a failed renewal
+   and release on stop, against a fake lock that follows only the documented behaviour.
+4. **A healthy heartbeat is not a healthy detection pipeline.** The service now derives one
+   monitoring status from separate facts: whether it is running, whether a requested lock is
+   held, how long since the last accelerometer sample, and whether a detection pipeline is
+   connected. Until the IMU milestone wires one in, the status says so instead of implying
+   protection.
+5. **Failures are shown, not hidden.** The foreground notification text, which said
+   "Experimental monitoring active" whatever happened, now states the status, including lock
+   lost, motion data stopped, and detection not connected. Status changes are written to the
+   transition log.
+
+**A limit the approval states and this record accepts.** The three minute timeout bounds how
+long the lock is held after the last successful renewal. It does not stop every possible
+stuck service from using battery: a heartbeat loop that keeps renewing while the rest of the
+service has failed would keep the lock indefinitely, which is why the status checks sensor
+delivery separately from the heartbeat.
+
+**Build consequence.** This changes `ProtectionService`, so sessions after it run on a new
+APK and are not comparable build for build with 001 to 013. Stage L1 will declare that.
+
+## Addendum B, 25 December 2026: implementation and what each test covers
+
+Implemented in `instrumentation/WakeLockLease.kt`, `instrumentation/MonitoringStatus.kt` and
+`ProtectionService.kt`; 19 tests in `WakeLockLeaseTest`. The lease is renewed at the start of
+every heartbeat, before the row is written, so `lock_held` describes the lock after renewal.
+The two platform locks are tagged `SOSwitch:Monitoring:a` and `:b`.
+
+| Case | Where it is tested | How far that goes |
+|---|---|---|
+| initial acquisition, renewal, no accumulation over 50 renewals | JVM, fake lock | logic only |
+| expiry when renewals stop, renewal after a lapse | JVM, fake clock | logic only; the platform's timer is untested until L1 |
+| release, repeated start and stop, stop after expiry | JVM | logic only |
+| acquire throwing, acquire not taking, release throwing | JVM | the platform has not been seen to do any of these |
+| sensor silence while heartbeats continue | JVM, `MonitoringStatusRule` | the service computes it once a second from the time of the last sample |
+| notification and transition log follow the status | build only | first checked on the phone in L1 |
+| process termination | not testable on the JVM | Android releases a dead process's wake locks; the heartbeat stops, which the backend watchdog detects (Part XII, tested in the Firebase emulator under decision 0012) |
+| monitoring offline | as above | the phone cannot report its own death, so offline is the watchdog's job, not the app's |
+
+**Nominal guarantee and real failure.** The guarantee is narrow: if renewals stop while the
+process lives, no lock remains held more than 180 s after the last successful renewal. It
+does not cover a heartbeat that keeps renewing while sensing has failed, which the status
+reports as motion data stopped but does not stop; a platform that ignores the timeout, which
+the documentation does not suggest; or a release that throws, after which two locks can be
+held until the next renewal frees the stuck one.
+
+**A defect found while wiring it in, fixed before any run.** On Stop, the status change to
+stopped would have been logged after the log writer had been shut down, and the executor
+would have thrown. The status is no longer logged once the service has stopped, and a
+transition raised after shutdown is dropped rather than submitted.

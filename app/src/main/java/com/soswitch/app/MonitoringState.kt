@@ -1,5 +1,6 @@
 package com.soswitch.app
 
+import com.soswitch.app.instrumentation.MonitoringStatus
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -9,7 +10,8 @@ data class MonitoringSnapshot(
     val uptimeSeconds: Long = 0,
     val heartbeatCount: Int = 0,
     val motionSamples: Long = 0,
-    val sampleRateHz: Double? = null
+    val sampleRateHz: Double? = null,
+    val status: MonitoringStatus = MonitoringStatus.STOPPED
 )
 
 object MonitoringState {

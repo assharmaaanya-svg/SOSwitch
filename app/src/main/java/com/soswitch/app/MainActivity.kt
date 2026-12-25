@@ -191,6 +191,8 @@ fun ProtectionScreen(
                         "Service: Stopped"
                 )
 
+                Text("Status: ${snapshot.status.notificationText}")
+
                 Text(
                     if (snapshot.accelerometerRegistered)
                         "Accelerometer: Registered"
