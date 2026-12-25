@@ -1,0 +1,10 @@
+{
+  "peakTimestampNs": 5048454387,
+  "peakSvmG": 3.904297076031128,
+  "preImpactMinSvmG": 0.19705489346440017,
+  "jerkGPerS": 76.73235169225443,
+  "orientationChangeDeg": 69.96618200791818,
+  "postStillnessStdG": 0.0016892334589838352,
+  "maxGapMs": 23.913444,
+  "valid": true
+}
