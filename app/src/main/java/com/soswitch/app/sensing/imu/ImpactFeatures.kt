@@ -129,11 +129,20 @@ class ImpactCandidateDetector(private val config: ImpactFeatureConfig = ImpactFe
     var outOfOrderSamples: Int = 0
         private set
 
+    // a sensor value that is NaN or infinite says nothing about motion, so it is counted and
+    // dropped before it can reach a window. the gap it leaves is then judged by the gap rule
+    var invalidSamples: Int = 0
+        private set
+
     private fun ns(seconds: Double): Long = (seconds * 1e9).toLong()
 
     fun bufferedSamples(): Int = buffer.size
 
     fun add(sample: ImuSample): ImpactFeatures? {
+        if (!(sample.ax.isFinite() && sample.ay.isFinite() && sample.az.isFinite())) {
+            invalidSamples++
+            return null
+        }
         val last = buffer.lastOrNull()
         if (last != null && sample.timestampNs <= last.timestampNs) {
             outOfOrderSamples++

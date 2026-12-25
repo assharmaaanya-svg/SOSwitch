@@ -206,4 +206,36 @@ class ImpactFeaturesTest {
         assertEquals(listOf(EvidenceGroup.IMPACT), ev.map { it.group })
         assertNotNull(ev.single())
     }
+
+    // a NaN sample used to reach the features and leave them NaN while the vector still read as
+    // valid, found when running the baseline on the proposal's TV13 stream on 25 December 2026
+    @Test
+    fun nonFiniteSamplesAreRefusedAndCountedNotPassedIntoFeatures() {
+        val d = ImpactCandidateDetector(config)
+        var out: ImpactFeatures? = null
+        for (sample in handExample()) {
+            val t = sample.timestampNs
+            val s = when (t) {
+                // 3.4 s sits in the jerk window and 5.2 s in the stillness and orientation windows
+                170 * step -> ImuSample(t, Double.NaN, 0.0, g0)
+                260 * step -> ImuSample(t, Double.POSITIVE_INFINITY, 0.0, 0.0)
+                else -> sample
+            }
+            d.add(s)?.let { out = it }
+        }
+        val f = out!!
+        assertTrue(f.valid)
+        assertEquals(100.0, f.jerkGPerS!!, 1e-6)
+        assertEquals(0.0, f.postStillnessStdG!!, tol)
+        assertEquals(90.0, f.orientationChangeDeg!!, tol)
+        assertEquals(2, d.invalidSamples)
+    }
+
+    @Test
+    fun aNonFiniteValueNeverOpensACandidate() {
+        val d = ImpactCandidateDetector(config)
+        assertNull(d.add(ImuSample(0, Double.POSITIVE_INFINITY, 0.0, 0.0)))
+        assertEquals(0, d.bufferedSamples())
+        assertEquals(1, d.invalidSamples)
+    }
 }
