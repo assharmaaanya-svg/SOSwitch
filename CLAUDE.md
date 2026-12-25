@@ -210,6 +210,12 @@ M5 routine: `h=(day-1)*24+hour` with Monday=1, Sunday=7; index 0..167. For histo
 
 ## 6. Verified software evidence and test baseline
 
+**Baseline after the laptop milestone of 25 December 2026, MEASURED at `26899ee`** with
+`--rerun-tasks`: Android app **339**, responder 19, backend unit 13, emulator **73**, end to end
+2, Python X1 11, heartbeat analyser 9, E3 analysis 22. All passing, 0 skipped, the app's source
+`@Test` count matching the XML. Evidence: `~/Desktop/SOSwitch-Evidence/2026-12-25-laptop-milestone/`.
+Synthetic and simulated only.
+
 **Baseline after the failure mode audit, MEASURED 15 December 2026** (decision 0018 and
 `docs/audit/2026-12-15-failure-mode-audit.md`): Android app **232**, responder **19**,
 backend unit 13, emulator **71**, end to end 2, E3 analysis 22, all passing with
@@ -336,6 +342,21 @@ only to an approved revision, verified against approved reference fixtures. Plac
 scores must never drive live decisions or alerts. X1 raw recording is planned in
 `docs/plans/x1-accelerometer-recording.md`, not built. Licence status is in
 `docs/plans/licence-review-2026-12.md`.
+
+**Status 25 December 2026, laptop session (Realme away).** The L1 smoke test is PAUSED part
+way (session `27714758`, four heartbeats on time, Stop not yet pressed; record in
+`docs/experiments/protocol-L1.md`). **The installed APK is `10d57ad` and the code has moved on:
+do not reinstall before L1 has run on that build.** On reconnection: retrieve the smoke
+session's files and exit-info first, have Aanya press Stop, check `session_stop` and
+`lock_released`, then run L1. Built on the laptop since: the X1 raw recorder and
+`tools/analyse_x1.py` (off by default, needs a newer APK, pilot only after L1); the IMU
+reconciliation with Claude Chat's proposal (`docs/specs/imu-proposal-reconciliation.md`, its
+material preserved under `docs/research/imu-proposal-claude-chat/`) and a fix for non finite
+samples in the 249e5c4 baseline; `ImuEvidenceGate`, which sends every placeholder score to a
+shadow sink and admits nothing live; the YAMNet framing and log mel front end checked against an
+independent reference; `checkin/` (personalised duration and a countdown state for the future
+screen); `SimulatedEscalation` for demo mode; and the signed watchdog heartbeat, not yet called
+by the service. What real alerting still needs is in `docs/audit/2026-12-25-alerting-gaps.md`.
 
 **Priorities as at 12 December 2026 (decision 0010), in order: (1) retrieve and analyse Experiment 006 from the Realme device; (2) establish whether the partial wake lock meaningfully improved background monitoring coverage; (3) prepare the formal E1 background reliability experiment; (4) establish E3 notification-delivery infrastructure; (5) begin privacy-preserving routine data collection once monitoring reliability permits.** No further large M5 research cycle. December's main gates are phone feasibility (E1) and push reliability (E3), not endlessly adding synthetic tests. Laptop-only mathematical work was advanced because phone was unavailable. Avoid gold-plating or speculative features. If owner wants a broader implementation batch, give explicit file plan/acceptance tests, finish one coherent milestone, stop for review rather than unbounded autonomous work.
 
